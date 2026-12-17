@@ -296,7 +296,8 @@ def pre_render_xml_collages(
     width: int = 1920,
     height: int = 1080,
     fps: int = 30,
-    force_rerender: bool = False
+    force_rerender: bool = True,
+    progress_callback = None
 ) -> list[dict]:
     """
     Groups contiguous photo clips into clusters and pre-renders them into 1080p MP4
@@ -308,6 +309,12 @@ def pre_render_xml_collages(
 
     collages_dir = FINAL_EXPORT_DIR / "COLLAGES"
     collages_dir.mkdir(parents=True, exist_ok=True)
+    # Always purge stale collages from previous vlogs so only current vlog photos appear
+    for old_c in collages_dir.glob("COLLAGE_*.mp4"):
+        try:
+            old_c.unlink()
+        except Exception:
+            pass
     proxies_dir = FINAL_EXPORT_DIR / "PHOTO_PROXIES"
     proxies_dir.mkdir(parents=True, exist_ok=True)
     photos_dir = FINAL_EXPORT_DIR / "PHOTOS"
@@ -390,17 +397,37 @@ def pre_render_xml_collages(
                 "is_collage": True
             })
 
+    import threading
+    prog_lock = threading.Lock()
+    done_cnt = 0
+    total_cnt = len(tasks)
+
     def render_one_task(task):
+        nonlocal done_cnt
         c_paths, out_p, s_id = task
         if not force_rerender and out_p.exists() and out_p.stat().st_size > 50000:
-            return str(out_p)
-        try:
-            render_collage_segment(c_paths, str(out_p), duration=4.0, style_id=s_id, is_fast=False)
-        except Exception as e:
-            print(f"[pre_render_xml_collages] Error rendering {out_p.name}: {e}")
+            pass
+        else:
+            try:
+                render_collage_segment(c_paths, str(out_p), duration=4.0, style_id=s_id, is_fast=False)
+            except Exception as e:
+                print(f"[pre_render_xml_collages] Error rendering {out_p.name}: {e}")
+        with prog_lock:
+            done_cnt += 1
+            cur_d = done_cnt
+        if progress_callback and total_cnt > 0:
+            try:
+                progress_callback(step=2, current=cur_d, total=total_cnt, item_name=out_p.name, label="Collage")
+            except Exception:
+                pass
         return str(out_p)
 
     print(f"[pre_render_xml_collages] Ensuring {len(tasks)} collage MP4 videos in {collages_dir.name}...")
+    if progress_callback and total_cnt > 0:
+        try:
+            progress_callback(step=2, current=0, total=total_cnt, item_name=tasks[0][1].name, label="Collage")
+        except Exception:
+            pass
     with ThreadPoolExecutor(max_workers=8) as ex:
         list(ex.map(render_one_task, tasks))
 
@@ -412,7 +439,8 @@ def pre_render_xml_vertical_ambient(
     width: int = 1920,
     height: int = 1080,
     fps: int = 30,
-    force_rerender: bool = False
+    force_rerender: bool = False,
+    progress_callback = None
 ) -> list[dict]:
     """
     Scans all clips destined for Premiere Pro Track V1.
@@ -482,10 +510,24 @@ def pre_render_xml_vertical_ambient(
     if not tasks:
         return updated_clips
 
+    import threading
+    amb_lock = threading.Lock()
+    amb_done = 0
+    amb_total = len(tasks)
+
     def render_one_ambient_task(task):
+        nonlocal amb_done
         src_p, dst_p, fg_w, tgt_h, tgt_w = task
         # Check if already rendered and valid
         if not force_rerender and dst_p.exists() and dst_p.stat().st_size > 50000:
+            with amb_lock:
+                amb_done += 1
+                cur_d = amb_done
+            if progress_callback and amb_total > 0:
+                try:
+                    progress_callback(step=2, current=cur_d, total=amb_total, item_name=dst_p.name, label="Vertical Ambient")
+                except Exception:
+                    pass
             return str(dst_p)
 
         vf = (
@@ -517,9 +559,22 @@ def pre_render_xml_vertical_ambient(
             print(f"[pre_render_xml_vertical_ambient] Successfully rendered ambient side-fill: {dst_p.name}")
         except Exception as e:
             print(f"[pre_render_xml_vertical_ambient] Error rendering {dst_p.name}: {e}")
+        with amb_lock:
+            amb_done += 1
+            cur_d = amb_done
+        if progress_callback and amb_total > 0:
+            try:
+                progress_callback(step=2, current=cur_d, total=amb_total, item_name=dst_p.name, label="Vertical Ambient")
+            except Exception:
+                pass
         return str(dst_p)
 
     print(f"[pre_render_xml_vertical_ambient] Rendering {len(tasks)} vertical video takes with ambient side-fill in {vert_fill_dir.name}...")
+    if progress_callback and amb_total > 0:
+        try:
+            progress_callback(step=2, current=0, total=amb_total, item_name=tasks[0][1].name, label="Vertical Ambient")
+        except Exception:
+            pass
     with ThreadPoolExecutor(max_workers=6) as ex:
         list(ex.map(render_one_ambient_task, tasks))
 
@@ -754,8 +809,9 @@ def export_premiere_fcp_xml(
     music_track_name: str = "Airport_Lounge.mp3",
     ducking_depth_pct: float = 75.0,
     ensure_min_clips: int = 10,
-    force_rerender_collages: bool = False,
-    force_rerender_vertical: bool = False
+    force_rerender_collages: bool = True,
+    force_rerender_vertical: bool = False,
+    progress_callback = None
 ) -> str:
     """
     Generates a full, 100% broadcast-compliant Apple Final Cut Pro XML (xmeml version 4/5)
@@ -886,11 +942,11 @@ def export_premiere_fcp_xml(
 
     # Pre-render photo clusters into 1080p MP4 collages cycling through the 20 approved styles
     # Replaces raw still photos on Track V1 with motion video collages (strict 4.0s hold each)
-    v1_clips = pre_render_xml_collages(v1_clips, width=width, height=height, fps=fps, force_rerender=force_rerender_collages)
+    v1_clips = pre_render_xml_collages(v1_clips, width=width, height=height, fps=fps, force_rerender=force_rerender_collages, progress_callback=progress_callback)
 
     # Pre-render vertical video takes into 1080p MP4s with ambient blurred side-fill wings (Option A)
     # Replaces raw vertical videos on Track V1 with 1080p widescreen composites (zero black bars!)
-    v1_clips = pre_render_xml_vertical_ambient(v1_clips, width=width, height=height, fps=fps, force_rerender=force_rerender_vertical)
+    v1_clips = pre_render_xml_vertical_ambient(v1_clips, width=width, height=height, fps=fps, force_rerender=force_rerender_vertical, progress_callback=progress_callback)
 
     # Calculate total duration in frames
     total_frames = 0
@@ -1263,19 +1319,10 @@ def export_premiere_fcp_xml(
         ET.SubElement(l_a, "clipindex").text = str(rec["idx"])
         ET.SubElement(l_a, "groupindex").text = "1"
 
-        # 1. Studio DeNoise Audio Filter (Configured per clip)
-        f_denoise = ET.SubElement(clipitem, "filter")
-        eff_denoise = ET.SubElement(f_denoise, "effect")
-        ET.SubElement(eff_denoise, "name").text = "DeNoise"
-        ET.SubElement(eff_denoise, "effectid").text = "denoise"
-        ET.SubElement(eff_denoise, "effecttype").text = "audio"
-        ET.SubElement(eff_denoise, "mediatype").text = "audio"
-        param_dn = ET.SubElement(eff_denoise, "parameter")
-        ET.SubElement(param_dn, "parameterid").text = "amount"
-        ET.SubElement(param_dn, "name").text = "Amount"
-        ET.SubElement(param_dn, "value").text = str(round(rec["noise_suppression"], 1))
+        # Note: Premiere Pro's FCP7 XML importer does not support custom <effectid>denoise</effectid>
+        # filters (emits "Effect <DeNoise> not translated"). Noise reduction is applied in Studio Mix / Essential Sound.
 
-        # 2. Vocal Gain / Audio Levels Boost (+4dB Vocal Forwarding, modulated by clip volume)
+        # Vocal Gain / Audio Levels Boost (+4dB Vocal Forwarding, modulated by clip volume)
         vol_scalar = 0.0 if rec["muted"] else round(1.45 * (rec["volume"] / 100.0), 3)
         f_vol = ET.SubElement(clipitem, "filter")
         eff_vol = ET.SubElement(f_vol, "effect")

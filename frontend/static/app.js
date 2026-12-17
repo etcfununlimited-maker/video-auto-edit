@@ -354,6 +354,9 @@ function handleProgressUpdate(data) {
                     loadVideoIntoPlayer(data.preview_url, true, data.preview_url.split('/').pop());
                 }
             }
+            if (data.stage11_paused) {
+                showStage11DecisionModal(data);
+            }
         }
     }
 }
@@ -2158,6 +2161,36 @@ async function stopPipelineProcess() {
     }
 }
 
+async function resetVlogsProcess() {
+    if (!confirm("Reset Vlogs will delete all old vlog temp files, collages, proxies, caches, and previous exports.\n\nYour raw_input/ clips, MUSIC/, and core Step 1-12 files will NOT be touched. Continue?")) {
+        return;
+    }
+    showToast("Cleaning old vlog temp files, collages & exports...", "info");
+    try {
+        const res = await fetch("/api/project/reset-vlogs", { method: "POST" });
+        const data = await res.json();
+        if (data.status === "ok") {
+            clearAndResetAllGridsUI();
+            if (typeof fetchExportFiles === "function") fetchExportFiles();
+            const badge = document.getElementById("master-status-badge");
+            if (badge) {
+                badge.innerText = "STANDBY";
+                badge.className = "stat-badge ready";
+            }
+            const elapsedEl = document.getElementById("overall-elapsed");
+            if (elapsedEl) elapsedEl.innerText = "00:00";
+            const etaEl = document.getElementById("overall-total-eta");
+            if (etaEl) etaEl.innerText = "--";
+            showToast(`Clean slate! Removed ${data.deleted_files} old files (${data.freed_mb} MB freed).`, "success");
+        } else {
+            showToast(data.message || "Reset Vlogs failed", "error");
+        }
+    } catch (err) {
+        console.error("Reset Vlogs error:", err);
+        showToast("Reset Vlogs failed: " + err.message, "error");
+    }
+}
+
 async function restartPipelineProcess() {
     showToast("Clearing old grids & restarting from beginning...", "info");
 
@@ -2950,6 +2983,15 @@ function updateStage11ExportProgress(data) {
     }
     if (data.step && stepLabel) {
         stepLabel.innerText = `Step ${data.step} of ${data.total_steps || 5}: ${data.message || ""}`;
+    }
+    const clipPill = document.getElementById("stage11-export-clip-pill");
+    if (clipPill) {
+        if (data.clip_progress) {
+            clipPill.style.display = "block";
+            clipPill.innerText = data.clip_name ? `🎞️ ${data.clip_progress} • ${data.clip_name}` : `🎞️ ${data.clip_progress}`;
+        } else {
+            clipPill.style.display = "none";
+        }
     }
 
     // Update checklist icons dynamically

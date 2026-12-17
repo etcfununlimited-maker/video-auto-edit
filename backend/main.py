@@ -26,7 +26,7 @@ import subprocess
 from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, UploadFile, File, Form, Body, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -696,11 +696,25 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
 
         # --- GRID 9: Background Segmentation & Privacy Matte ---
         if enabled_grids.get("grid_bgremove", True):
+            from backend.pipeline.license_plate_blur import clip_has_license_plates
             has_lp = False
-            for vf in valid_files:
+            tot_g9 = max(1, len(valid_files))
+            for idx_g9, vf in enumerate(valid_files):
+                if active_cancellation_requested:
+                    break
+                pct_g9 = int(((idx_g9 + 1) / tot_g9) * 95)
+                rem_g9 = max(1, tot_g9 - idx_g9 - 1)
+                await update_grid(
+                    "grid_bgremove",
+                    "in_progress",
+                    pct_g9,
+                    1,
+                    rem_g9,
+                    f"Scanning {idx_g9 + 1}/{tot_g9}: {Path(vf).name}",
+                    rem_g9,
+                )
                 try:
-                    from backend.pipeline.license_plate_blur import clip_has_license_plates
-                    if clip_has_license_plates(vf):
+                    if await asyncio.to_thread(clip_has_license_plates, vf):
                         has_lp = True
                         break
                 except Exception:
@@ -850,6 +864,32 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             })
 
             loop = asyncio.get_event_loop()
+            def xml_progress_cb(step=2, current=0, total=0, item_name="", label="Clip"):
+                if total > 0:
+                    sub_pct = int(40 + (current / max(1, total)) * 45)
+                    clip_str = f"{current} / {total} completed"
+                    msg_str = f"Rendering {label} {clip_str}: {item_name}" if item_name else f"Rendering {label} {clip_str}"
+                else:
+                    sub_pct = 55
+                    clip_str = ""
+                    msg_str = f"Processing {label}..."
+                try:
+                    asyncio.run_coroutine_threadsafe(
+                        broadcast_progress({
+                            "type": "stage11_export_progress",
+                            "step": step,
+                            "total_steps": 5,
+                            "percent": sub_pct,
+                            "message": msg_str,
+                            "clip_progress": clip_str,
+                            "clip_name": item_name,
+                            "eta_sec": max(2, (total - current) * 4) if total > 0 else 10
+                        }),
+                        loop
+                    )
+                except Exception:
+                    pass
+
             await loop.run_in_executor(
                 None,
                 lambda: export_premiere_fcp_xml(
@@ -859,7 +899,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     fps=30,
                     aspect_ratio=eff_aspect_xml,
                     title_text=title_text_xml,
-                    music_track_name=music_track_name_xml
+                    music_track_name=music_track_name_xml,
+                    progress_callback=xml_progress_cb
                 )
             )
 
@@ -999,6 +1040,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 "denoise_pct": float(current_project.get("settings", {}).get("denoise_pct", 90.0))
             }
             clip_full_dur = current_project.get("metadata", {}).get("duration", 64.8) or 64.8
+            if Path(active_clip).suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"} and clip_full_dur < 1.0:
+                clip_full_dur = 4.0
             eff_dur = min(clip_full_dur, target_dur) if target_dur else clip_full_dur
             dur_label = f"_{int(target_dur)}S" if target_dur else ""
             asp_label = "_9_16" if eff_aspect == "9:16" else ""
@@ -1249,6 +1292,97 @@ async def restart_pipeline_endpoint(payload: StartPipelinePayload):
         "selected_files": [Path(f).name for f in current_project["selected_files"]]
     }
 
+@app.post("/api/project/reset-vlogs")
+async def reset_vlogs_endpoint():
+    """
+    Cleanly deletes all temporary, cached, collage, proxy, vertical-fill, and old-export
+    files from previous vlogs across uploads/, exports/, and final_export/ generated subfolders,
+    while strictly preserving raw_input/, MUSIC/, V4_TITLES/, THUMBNAIL_CHOICES/, and all
+    core Step 1-12 pipeline/frontend files.
+    """
+    import shutil
+    global active_cancellation_requested, stage11_paused, stage11_decision
+    stop_running_pipeline()
+    await asyncio.sleep(0.15)
+    stage11_paused = False
+    stage11_decision = None
+
+    deleted_files = 0
+    freed_bytes = 0
+
+    def _wipe_dir_contents(target_dir: Path):
+        nonlocal deleted_files, freed_bytes
+        if not target_dir.exists():
+            return
+        for item in list(target_dir.iterdir()):
+            try:
+                if item.is_file() or item.is_symlink():
+                    freed_bytes += item.stat().st_size
+                    item.unlink()
+                    deleted_files += 1
+                elif item.is_dir():
+                    for sub in item.rglob("*"):
+                        if sub.is_file():
+                            freed_bytes += sub.stat().st_size
+                            deleted_files += 1
+                    shutil.rmtree(item, ignore_errors=True)
+            except Exception as err:
+                print(f"[reset-vlogs] Skip {item}: {err}")
+
+    # 1. Wipe temp/cache/blur/segment files in uploads/ and exports/
+    _wipe_dir_contents(UPLOADS_DIR)
+    _wipe_dir_contents(EXPORTS_DIR)
+
+    # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, THUMBNAIL_CHOICES)
+    for gen_sub in ["COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL"]:
+        _wipe_dir_contents(FINAL_EXPORT_DIR / gen_sub)
+
+    # 3. Wipe top-level generated export files in final_export/
+    export_exts = {".mp4", ".mov", ".xml", ".srt", ".ass", ".wav", ".png", ".jpg"}
+    if FINAL_EXPORT_DIR.exists():
+        for item in list(FINAL_EXPORT_DIR.iterdir()):
+            if item.is_file() and item.suffix.lower() in export_exts:
+                try:
+                    freed_bytes += item.stat().st_size
+                    item.unlink()
+                    deleted_files += 1
+                except Exception as err:
+                    print(f"[reset-vlogs] Skip {item}: {err}")
+
+    # 4. Reset project state to clean slate
+    settings = current_project.get("settings", {})
+    current_project["has_been_reset"] = True
+    current_project["grid_statuses"] = get_clean_grid_statuses(settings)
+    current_project["overall_eta_sec"] = 0
+    current_project["elapsed_sec"] = 0
+    current_project["transcript"] = None
+    current_project["cuts"] = []
+    current_project["scenes"] = []
+    current_project["is_processing"] = False
+    current_project["master_output_path"] = None
+    current_project["master_url"] = None
+    current_project["preview_url"] = None
+    active_cancellation_requested = False
+
+    await broadcast_progress({
+        "type": "initial_state",
+        "statuses": current_project["grid_statuses"],
+        "overall_eta_sec": 0,
+        "elapsed_sec": 0,
+        "is_processing": False,
+        "is_done": False,
+        "stage11_paused": False,
+        "preview_url": None
+    })
+
+    freed_mb = round(freed_bytes / (1024 * 1024), 2)
+    return {
+        "status": "ok",
+        "deleted_files": deleted_files,
+        "freed_mb": freed_mb,
+        "message": f"Reset Vlogs complete: deleted {deleted_files} old temp/collage/export files ({freed_mb} MB freed). Core Step 1-12 files, raw_input/, and MUSIC/ preserved."
+    }
+
 # ----------------- STAGE 11 DECISION GATE ENDPOINTS -----------------
 
 class Stage11DecisionPayload(BaseModel):
@@ -1312,7 +1446,7 @@ def get_project_transcript():
                 pass
 
     active_path = current_project.get("active_video_path")
-    if active_path and Path(active_path).exists() and "face_boxes" not in current_project.get("transcript", {}):
+    if active_path and Path(active_path).exists() and "face_boxes" not in (current_project.get("transcript") or {}):
         # Only extract face timeline if quick (<20 frames) or previously cached
         try:
             from backend.pipeline.hyperframe_captions import extract_face_timeline
@@ -2772,6 +2906,7 @@ async def websocket_progress_endpoint(websocket: WebSocket):
             "elapsed_sec": current_project["elapsed_sec"],
             "is_processing": current_project["is_processing"],
             "is_done": is_all_done,
+            "stage11_paused": stage11_paused,
             "preview_url": current_project.get("preview_url")
         })
         while True:

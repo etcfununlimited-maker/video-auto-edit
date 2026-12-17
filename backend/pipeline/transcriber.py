@@ -137,9 +137,15 @@ def get_whisper_model(model_size: str = "large-v3-turbo"):
     return _WHISPER_MODELS[actual_size]
 
 def extract_audio(video_path: str) -> str:
-    """Extracts 16kHz mono 16-bit PCM WAV for speech processing."""
+    """Extracts 16kHz mono 16-bit PCM WAV for speech processing (writes silent WAV if no audio stream)."""
     vid_p = Path(video_path)
     out_p = UPLOADS_DIR / f"{vid_p.stem}_audio.wav"
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+
+    if vid_p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}:
+        cmd_sil = [FFMPEG_PATH, "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "-acodec", "pcm_s16le", str(out_p)]
+        subprocess.run(cmd_sil, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        return str(out_p)
 
     cmd = [
         FFMPEG_PATH,
@@ -151,7 +157,10 @@ def extract_audio(video_path: str) -> str:
         "-ac", "1",
         str(out_p)
     ]
-    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if res.returncode != 0 or not out_p.exists() or out_p.stat().st_size < 100:
+        cmd_sil = [FFMPEG_PATH, "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "-acodec", "pcm_s16le", str(out_p)]
+        subprocess.run(cmd_sil, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     return str(out_p)
 
 def align_word_timestamps(audio_norm: np.ndarray, sr: int, words_list: list[dict]) -> list[dict]:
@@ -249,10 +258,39 @@ def transcribe_video(
         try:
             with open(cache_path, "r", encoding="utf-8") as f_cache:
                 cached_data = json.load(f_cache)
-                if cached_data and "words" in cached_data:
+                if cached_data and "words" in cached_data and "word_count" in cached_data and "detected_lang" in cached_data:
                     return cached_data
         except Exception:
             pass
+
+    if Path(video_path).suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}:
+        photo_res = {
+            "is_offline": True,
+            "selected_language": "hinglish",
+            "model_tier": "large-v3-turbo",
+            "effective_model": "large-v3-turbo",
+            "accuracy_rating": "98%+ (YouTube Studio Engine)",
+            "active_script": script_mode,
+            "detected_lang": "en",
+            "detected_language": "en",
+            "language": "en",
+            "duration": 4.0,
+            "word_count": 0,
+            "filler_count": 0,
+            "forced_alignment_applied": True,
+            "text": "",
+            "full_text": "",
+            "words": [],
+            "sentences": [],
+            "is_photo": True
+        }
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(cache_path, "w", encoding="utf-8") as f_cache:
+                json.dump(photo_res, f_cache, indent=2)
+        except Exception:
+            pass
+        return photo_res
 
     wav_path = extract_audio(video_path)
     model = get_whisper_model("large-v3-turbo")

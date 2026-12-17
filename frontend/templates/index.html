@@ -81,6 +81,9 @@
             <button class="btn btn-warning" id="btn-restart-pipeline" onclick="restartPipelineProcess()" title="Clear all old grids and restart pipeline from the beginning">
                 <i data-feather="rotate-ccw"></i> Restart
             </button>
+            <button class="btn btn-danger" id="btn-reset-vlogs" onclick="resetVlogsProcess()" title="Delete all old vlog temp files, collages, proxies &amp; exports (preserves raw_input, MUSIC &amp; core Step 1-12 files)">
+                <i data-feather="trash-2"></i> Reset Vlogs
+            </button>
         </div>
     </header>
 
@@ -1578,6 +1581,9 @@
                 </div>
                 <div style="height: 16px; background: rgba(3, 7, 18, 0.85); border-radius: 8px; overflow: hidden; position: relative;">
                     <div id="stage11-export-progress-bar" style="height: 100%; width: 20%; background: linear-gradient(90deg, #6366f1, #3b82f6, #06b6d4, #10b981); border-radius: 8px; transition: width 0.4s ease; box-shadow: 0 0 20px rgba(56, 189, 248, 0.8);"></div>
+                </div>
+                <div id="stage11-export-clip-pill" style="display: none; margin-top: 10px; padding: 6px 12px; border-radius: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; font-size: 12.5px; font-weight: 700; font-family: 'JetBrains Mono', monospace; text-align: center;">
+                    🎞️ 0 / 0 completed
                 </div>
             </div>
 

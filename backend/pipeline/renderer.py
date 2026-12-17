@@ -16,6 +16,20 @@ from backend.config import FFMPEG_PATH, FINAL_EXPORT_DIR
 from backend.pipeline.color_grading import get_color_grade_filter
 from backend.pipeline.ai_director_suite import build_director_video_filters, build_director_audio_filters
 
+def _probe_has_audio(media_path: str) -> bool:
+    """Returns True if media_path has at least one audio stream."""
+    try:
+        res = subprocess.run(
+            [FFMPEG_PATH, "-hide_banner", "-i", str(media_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        stderr_txt = res.stderr.decode("utf-8", errors="replace")
+        return "Audio:" in stderr_txt
+    except Exception:
+        return False
+
+
 def build_timeline_segments(total_duration: float, cuts_to_remove: list[dict]) -> list[tuple[float, float]]:
     """
     Inverts the list of cut intervals to get the list of timeline segments to KEEP.
@@ -92,7 +106,15 @@ def render_final_master(
         except Exception as e:
             print(f"License plate blur notice: {e}")
 
-    # 1. Determine segments to keep
+    # 1. Detect still-photo inputs and audio stream presence
+    is_photo = src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}
+    if is_photo and (not total_duration or total_duration < 1.0):
+        total_duration = 4.0
+    has_audio = False if is_photo else _probe_has_audio(str(src))
+    a_in_idx = 0 if has_audio else 1
+    bgm_in_idx = 1 if has_audio else 2
+
+    # Determine segments to keep
     keep_segments = build_timeline_segments(total_duration, cuts_to_remove)
     if not keep_segments:
         keep_segments = [(0.0, total_duration)]
@@ -135,7 +157,7 @@ def render_final_master(
         ]
         if dfx_a:
             a_filters.extend(dfx_a)
-        filter_complex.append(f"[0:a]{','.join(a_filters)}[a{idx}];")
+        filter_complex.append(f"[{a_in_idx}:a]{','.join(a_filters)}[a{idx}];")
         v_parts.append(f"[v{idx}]")
         a_parts.append(f"[a{idx}]")
 
@@ -211,7 +233,7 @@ def render_final_master(
         release_ms = int(350 + (float(ducking_depth_pct) / 100.0) * 300)
         sp_gain = 1.25 + (float(ducking_depth_pct) / 100.0) * 0.35
         filter_complex.append(
-            f"[1:a]volume={bgm_vol:.2f}[bgm];"
+            f"[{bgm_in_idx}:a]volume={bgm_vol:.2f}[bgm];"
             f"[{current_a}]asplit=2[sp_raw][sp_key];"
             f"[sp_key]highpass=f=120,volume=2.5[sp_trigger];"
             f"[bgm][sp_trigger]sidechaincompress=threshold={thresh:.3f}:ratio={ratio:.1f}:attack=15:release={release_ms}[ducked_bgm];"
@@ -224,11 +246,12 @@ def render_final_master(
 
     # Universal encoding arguments
     temp_final_path = final_path.with_name(f".tmp_{os.getpid()}_{final_path.name}")
-    cmd = [
-        FFMPEG_PATH,
-        "-y",
-        "-i", str(src),
-    ]
+    cmd = [FFMPEG_PATH, "-y"]
+    if is_photo:
+        cmd.extend(["-loop", "1", "-t", str(total_duration)])
+    cmd.extend(["-i", str(src)])
+    if not has_audio:
+        cmd.extend(["-f", "lavfi", "-t", str(total_duration), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
     if has_music:
         cmd.extend(["-stream_loop", "-1", "-i", str(background_music_path)])
 
@@ -269,11 +292,16 @@ def render_final_master(
         print(f"Direct render warning: {e.stderr.decode('utf-8', errors='replace')}")
         # Robust fallback render with universal compatibility
         src_for_fallback = src if is_video_valid(src) else original_src
-        cmd_fallback = [
-            FFMPEG_PATH,
-            "-y",
-            "-i", str(src_for_fallback),
-            "-vf", "format=yuv420p",
+        fb_is_photo = Path(src_for_fallback).suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}
+        fb_has_audio = False if fb_is_photo else _probe_has_audio(str(src_for_fallback))
+        cmd_fallback = [FFMPEG_PATH, "-y"]
+        if fb_is_photo:
+            cmd_fallback.extend(["-loop", "1", "-t", str(total_duration)])
+        cmd_fallback.extend(["-i", str(src_for_fallback)])
+        if not fb_has_audio:
+            cmd_fallback.extend(["-f", "lavfi", "-t", str(total_duration), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-shortest"])
+        cmd_fallback.extend([
+            "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,format=yuv420p" if fb_is_photo else "format=yuv420p",
             "-c:v", "libx264",
             "-profile:v", "high",
             "-level", "4.2",
@@ -289,7 +317,7 @@ def render_final_master(
             "-b:a", "192k",
             "-movflags", "+faststart",
             str(temp_final_path)
-        ]
+        ])
         subprocess.run(cmd_fallback, check=True)
         if os.path.exists(temp_final_path):
             if os.path.exists(final_path):
