@@ -1599,6 +1599,56 @@ async def stage3_decision_endpoint(payload: Stage3DecisionPayload):
 async def get_stage3_status():
     return {"paused": stage3_paused, "review_data": stage3_review_data}
 
+# ----------------- 20-STYLE VIDEO COLLAGE ENDPOINTS -----------------
+
+class VideoCollagePayload(BaseModel):
+    filenames: List[str] = []
+    style_id: int = 1
+    duration: float = 4.0
+    is_fast: bool = False
+
+@app.get("/api/video-collages/styles")
+async def list_video_collage_styles():
+    from backend.pipeline.video_collage_engine import VIDEO_COLLAGE_STYLES_CATALOG
+    return {"styles": list(VIDEO_COLLAGE_STYLES_CATALOG.values())}
+
+@app.post("/api/video-collages/generate")
+async def generate_video_collage_endpoint(payload: VideoCollagePayload):
+    from backend.pipeline.video_collage_engine import render_video_collage_segment, VIDEO_COLLAGE_STYLES_CATALOG
+    v_paths = []
+    for fn in payload.filenames:
+        p = RAW_INPUT_DIR / fn
+        if p.exists() and p.suffix.lower() in SUPPORTED_VIDEO_EXTS:
+            v_paths.append(str(p))
+    if not v_paths:
+        v_paths = [
+            str(p) for p in sorted(RAW_INPUT_DIR.iterdir())
+            if p.is_file() and p.suffix.lower() in SUPPORTED_VIDEO_EXTS
+        ][:4]
+    if not v_paths:
+        return {"status": "error", "message": "No video clips found in raw_input/"}
+
+    style_id = max(1, min(20, int(payload.style_id)))
+    style_slug = VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"].replace(" ", "_").replace("/", "_")
+    out_name = f"VIDEO_COLLAGE_{style_id:02d}_{style_slug}.mp4"
+    out_path = str(FINAL_EXPORT_DIR / out_name)
+    await asyncio.to_thread(
+        render_video_collage_segment,
+        v_paths,
+        output_path=out_path,
+        duration=max(2.0, min(15.0, float(payload.duration))),
+        style_id=style_id,
+        is_fast=bool(payload.is_fast),
+    )
+    size_mb = round(Path(out_path).stat().st_size / (1024 * 1024), 2)
+    return {
+        "status": "ok",
+        "filename": out_name,
+        "url": f"/media_final/{out_name}",
+        "size_mb": size_mb,
+        "style_name": VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"],
+    }
+
 # ----------------- STAGE 11 DECISION GATE ENDPOINTS -----------------
 
 class Stage11DecisionPayload(BaseModel):

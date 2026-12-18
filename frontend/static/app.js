@@ -2902,6 +2902,79 @@ window.clearFileSelection = clearFileSelection;
 window.updateSelectionCountBadge = updateSelectionCountBadge;
 window.saveAudioSettingsAndTitle = saveAudioSettingsAndTitle;
 
+// ---------------- 20-STYLE VIDEO COLLAGE STUDIO ----------------
+let selectedVideoCollageStyleId = 1;
+let cachedVideoCollageStyles = [];
+
+async function openVideoCollageModal() {
+    const modal = document.getElementById("video-collage-modal");
+    if (!modal) return;
+    if (cachedVideoCollageStyles.length === 0) {
+        try {
+            const res = await fetch("/api/video-collages/styles");
+            const data = await res.json();
+            cachedVideoCollageStyles = data.styles || [];
+        } catch (e) { console.error(e); }
+    }
+    const grid = document.getElementById("video-collage-grid");
+    if (grid) {
+        grid.innerHTML = cachedVideoCollageStyles.map(s => `
+            <div onclick="selectVideoCollageStyle(${s.id}, '${s.name.replace(/'/g, "\\'")}')" id="vc-card-${s.id}"
+                 style="cursor:pointer; padding:10px; border-radius:8px; background:rgba(15,23,42,0.85); border:2px solid ${s.id === selectedVideoCollageStyleId ? '#38bdf8' : 'rgba(255,255,255,0.1)'};">
+                <div style="font-size:12.5px; font-weight:700; color:#f8fafc;">${s.id}. ${s.name}</div>
+                <div style="font-size:11px; color:#94a3b8; margin-top:2px;">${s.desc}</div>
+            </div>
+        `).join("");
+    }
+    modal.style.display = "flex";
+    if (window.feather) feather.replace();
+}
+
+function closeVideoCollageModal() {
+    const modal = document.getElementById("video-collage-modal");
+    if (modal) modal.style.display = "none";
+}
+
+function selectVideoCollageStyle(id, name) {
+    selectedVideoCollageStyleId = id;
+    document.querySelectorAll("[id^='vc-card-']").forEach(el => { el.style.borderColor = "rgba(255,255,255,0.1)"; });
+    const active = document.getElementById(`vc-card-${id}`);
+    if (active) active.style.borderColor = "#38bdf8";
+    const lbl = document.getElementById("video-collage-selected-label");
+    if (lbl) lbl.innerText = `Selected: ${id}. ${name}`;
+}
+
+async function generateSelectedVideoCollage() {
+    const btn = document.getElementById("btn-render-video-collage");
+    if (btn) { btn.disabled = true; btn.innerText = "Rendering..."; }
+    showToast(`Rendering Video Collage #${selectedVideoCollageStyleId} (vlogger-centered)...`, "info");
+    try {
+        const res = await fetch("/api/video-collages/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                filenames: Array.from(selectedFileNames || []),
+                style_id: selectedVideoCollageStyleId,
+                duration: 4.0,
+                is_fast: (typeof currentRenderMode !== "undefined" && currentRenderMode === "fast_preview")
+            })
+        });
+        const data = await res.json();
+        if (data.status === "ok") {
+            closeVideoCollageModal();
+            if (typeof fetchExportFiles === "function") fetchExportFiles();
+            if (typeof loadVideoIntoPlayer === "function") loadVideoIntoPlayer(data.url, true, data.filename);
+            showToast(`Video Collage ready: ${data.filename} (${data.size_mb} MB)`, "success");
+        } else {
+            showToast(data.message || "Video collage failed", "error");
+        }
+    } catch (e) {
+        showToast("Error rendering video collage: " + e.message, "error");
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = "⚡ Render Video Collage"; }
+    }
+}
+
 // ---------------- STAGE 3 RETAKE & FILLER REVIEW GATE ----------------
 function showStage3RetakeModal(data) {
     const modal = document.getElementById("stage3-retake-modal");
