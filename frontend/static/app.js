@@ -184,6 +184,12 @@ function updateLiveRenderMonitor(detail, progress, status) {
 }
 
 function handleProgressUpdate(data) {
+    if (data.type === "stage0_vc_review") {
+        showStage0VcModal(data);
+        showToast("Choose how many vlogger-centered video collages to use before Stages 1–12!", "info");
+        return;
+    }
+
     if (data.type === "stage3_retake_review") {
         showStage3RetakeModal(data);
         showToast("Stage 3 Review: Approve retakes & filler trims to continue!", "info");
@@ -359,6 +365,9 @@ function handleProgressUpdate(data) {
                 if (data.preview_url && videoPlayer && !videoPlayer.getAttribute("src")) {
                     loadVideoIntoPlayer(data.preview_url, true, data.preview_url.split('/').pop());
                 }
+            }
+            if (data.stage0_vc_paused && data.stage0_vc_plan_data) {
+                showStage0VcModal(data.stage0_vc_plan_data);
             }
             if (data.stage3_paused && data.stage3_review_data) {
                 showStage3RetakeModal(data.stage3_review_data);
@@ -2901,6 +2910,43 @@ window.selectAllRawFiles = selectAllRawFiles;
 window.clearFileSelection = clearFileSelection;
 window.updateSelectionCountBadge = updateSelectionCountBadge;
 window.saveAudioSettingsAndTitle = saveAudioSettingsAndTitle;
+
+// ---------------- STAGE 0 (PRE-STAGE-1) VIDEO COLLAGE COUNT GATE ----------------
+let stage0RecommendedVcCount = 0;
+
+function showStage0VcModal(data) {
+    const modal = document.getElementById("stage0-vc-modal");
+    if (!modal) return;
+    stage0RecommendedVcCount = Number(data.target_count || 0);
+    const sumEl = document.getElementById("s0-vc-summary");
+    if (sumEl) {
+        sumEl.innerText = `Vlog Duration: ${data.total_duration_min || 0} min • Eligible clips (>10s): ${data.eligible_clips || 0} • Recommended: ${stage0RecommendedVcCount} vlogger-centered video collages. Pick a count to proceed with Stages 1–12:`;
+    }
+    const recBtn = document.getElementById("btn-s0-use-rec");
+    if (recBtn) {
+        recBtn.innerText = `✨ Use Recommended (${stage0RecommendedVcCount}) & Start Stages 1–12`;
+    }
+    modal.style.display = "flex";
+}
+
+function submitStage0RecommendedCollages() {
+    submitStage0CollageDecision(stage0RecommendedVcCount);
+}
+
+async function submitStage0CollageDecision(count) {
+    const modal = document.getElementById("stage0-vc-modal");
+    if (modal) modal.style.display = "none";
+    showToast(`Selected ${count} video collages — proceeding through Stages 1–12!`, "info");
+    try {
+        await fetch("/api/pipeline/stage0-collage-decision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ count: Number(count || 0) })
+        });
+    } catch (e) {
+        showToast("Error submitting collage choice: " + e.message, "error");
+    }
+}
 
 // ---------------- 20-STYLE VIDEO COLLAGE STUDIO ----------------
 let selectedVideoCollageStyleId = 1;

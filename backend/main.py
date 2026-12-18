@@ -406,6 +406,12 @@ def get_workflow_grids():
 active_pipeline_task: Optional[asyncio.Task] = None
 active_cancellation_requested: bool = False
 
+# Stage 0 (Pre-Stage-1) Dynamic Video Collage Count Gate Globals
+stage0_vc_paused: bool = False
+stage0_vc_decision: Optional[int] = None
+stage0_vc_event: Optional[asyncio.Event] = None
+stage0_vc_plan_data: Optional[dict] = None
+
 # Stage 3 Retake & Filler Review Gate Globals
 stage3_paused: bool = False
 stage3_decision_payload: Optional[dict] = None
@@ -585,6 +591,42 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             "elapsed_sec": 0,
             "is_processing": True
         })
+
+        # --- PRE-STAGE-1 GATE: Analyze Full Vlog & Ask User for Video Collage Count (0 / 5 / 10 / 15 / 20) ---
+        video_only_s0 = [
+            vf for vf in valid_files
+            if Path(vf).suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}
+        ]
+        if video_only_s0:
+            from backend.pipeline.video_collage_engine import plan_auto_video_collages
+            s0_plan = await asyncio.to_thread(plan_auto_video_collages, video_only_s0, 4.0)
+            if s0_plan.get("eligible_clips", 0) > 0:
+                global stage0_vc_paused, stage0_vc_decision, stage0_vc_event, stage0_vc_plan_data
+                stage0_vc_paused = True
+                stage0_vc_decision = None
+                stage0_vc_event = asyncio.Event()
+                stage0_vc_plan_data = s0_plan
+                await broadcast_progress({
+                    "type": "stage0_vc_review",
+                    **s0_plan
+                })
+                try:
+                    await stage0_vc_event.wait()
+                except (asyncio.CancelledError, GeneratorExit):
+                    stage0_vc_paused = False
+                    stage0_vc_plan_data = None
+                    raise
+                stage0_vc_paused = False
+                chosen_vc_count = stage0_vc_decision if stage0_vc_decision is not None else s0_plan.get("target_count", 0)
+                current_project["selected_video_collage_count"] = max(0, min(20, int(chosen_vc_count)))
+                stage0_vc_plan_data = None
+                if active_cancellation_requested:
+                    current_project["is_processing"] = False
+                    return
+            else:
+                current_project["selected_video_collage_count"] = 0
+        else:
+            current_project["selected_video_collage_count"] = 0
 
         # --- GRID 1: Media Ingest & iPhone 16 Decoder ---
         meta = probe_media(active_clip)
@@ -1575,6 +1617,24 @@ async def reset_vlogs_endpoint():
         "freed_mb": freed_mb,
         "message": f"Reset Vlogs complete: deleted {deleted_files} old temp/collage/export files ({freed_mb} MB freed). Core Step 1-12 files, raw_input/, and MUSIC/ preserved."
     }
+
+# ----------------- STAGE 0 VIDEO COLLAGE COUNT GATE ENDPOINTS -----------------
+
+class Stage0CollageDecisionPayload(BaseModel):
+    count: int = 0
+
+@app.post("/api/pipeline/stage0-collage-decision")
+async def stage0_collage_decision_endpoint(payload: Stage0CollageDecisionPayload):
+    global stage0_vc_paused, stage0_vc_decision, stage0_vc_event
+    if not stage0_vc_paused or stage0_vc_event is None:
+        return {"status": "error", "message": "Pipeline is not currently waiting at Stage 0 collage count gate"}
+    stage0_vc_decision = max(0, min(20, int(payload.count)))
+    stage0_vc_event.set()
+    return {"status": "ok", "count": stage0_vc_decision}
+
+@app.get("/api/pipeline/stage0-status")
+async def get_stage0_status():
+    return {"paused": stage0_vc_paused, "plan_data": stage0_vc_plan_data}
 
 # ----------------- STAGE 3 RETAKE & FILLER REVIEW ENDPOINTS -----------------
 
@@ -3212,6 +3272,8 @@ async def websocket_progress_endpoint(websocket: WebSocket):
             "elapsed_sec": current_project["elapsed_sec"],
             "is_processing": current_project["is_processing"],
             "is_done": is_all_done,
+            "stage0_vc_paused": stage0_vc_paused,
+            "stage0_vc_plan_data": stage0_vc_plan_data,
             "stage3_paused": stage3_paused,
             "stage3_review_data": stage3_review_data,
             "stage11_paused": stage11_paused,
