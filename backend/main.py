@@ -604,8 +604,50 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 tier_label = "Google YouTube USM"
             else:
                 tier_label = "Fast Draft (Base)"
-            await update_grid("grid_transcribe", "in_progress", 30, 8, 12, f"Transcribing ({selected_lang.upper()} • {tier_label}) with Forced Alignment", 38)
-            transcript = await asyncio.to_thread(transcribe_video, active_clip, language=selected_lang, model_tier=model_tier, script_mode=script_mode)
+            await update_grid("grid_transcribe", "in_progress", 10, 8, 12, f"Transcribing ({selected_lang.upper()} • {tier_label}) with Forced Alignment", 38)
+            video_only_files = [
+                vf for vf in valid_files
+                if Path(vf).suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}
+            ]
+            if len(valid_files) > 1 and video_only_files:
+                total_v_stt = len(video_only_files)
+                total_words_all = 0
+                first_nonempty_tr = None
+                detected_lang_all = "en"
+                for idx_stt, vf_stt in enumerate(video_only_files):
+                    if active_cancellation_requested:
+                        break
+                    pct_stt = min(98, max(10, int(((idx_stt + 1) / total_v_stt) * 95)))
+                    rem_stt = max(1, (total_v_stt - idx_stt - 1) * 2)
+                    await update_grid(
+                        "grid_transcribe",
+                        "in_progress",
+                        pct_stt,
+                        2,
+                        rem_stt,
+                        f"Transcribing {idx_stt + 1}/{total_v_stt}: {Path(vf_stt).name}",
+                        28 + rem_stt,
+                    )
+                    tr_clip = await asyncio.to_thread(
+                        transcribe_video,
+                        vf_stt,
+                        language=selected_lang,
+                        model_tier=model_tier,
+                        script_mode=script_mode,
+                    )
+                    total_words_all += int(tr_clip.get("word_count", 0))
+                    if tr_clip.get("word_count", 0) > 0:
+                        detected_lang_all = tr_clip.get("detected_lang", detected_lang_all)
+                        if first_nonempty_tr is None:
+                            first_nonempty_tr = tr_clip
+                if first_nonempty_tr is not None:
+                    transcript = dict(first_nonempty_tr)
+                    transcript["word_count"] = total_words_all
+                    transcript["detected_lang"] = detected_lang_all
+                else:
+                    transcript = await asyncio.to_thread(transcribe_video, active_clip, language=selected_lang, model_tier=model_tier, script_mode=script_mode)
+            else:
+                transcript = await asyncio.to_thread(transcribe_video, active_clip, language=selected_lang, model_tier=model_tier, script_mode=script_mode)
             current_project["transcript"] = transcript
             st_status = "completed" if enabled_grids.get("grid_transcribe", True) else "skipped"
             detail_st = f"Transcribed {transcript['word_count']} words ({transcript['detected_lang'].upper()})" if enabled_grids.get("grid_transcribe", True) else "Bypassed by toggle (Used internal word sync)"
@@ -915,7 +957,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 "eta_sec": 2
             })
 
-            words = current_project.get("surviving_words") or current_project.get("transcript", {}).get("words", [])
+            words = None if len(xml_clips) > 1 else (current_project.get("surviving_words") or (current_project.get("transcript") or {}).get("words", []))
             await loop.run_in_executor(
                 None,
                 lambda: export_project_srt(words, str(srt_path), clips=xml_clips)
