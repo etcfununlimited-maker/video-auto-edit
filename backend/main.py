@@ -1632,14 +1632,17 @@ async def generate_video_collage_endpoint(payload: VideoCollagePayload):
     style_slug = VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"].replace(" ", "_").replace("/", "_")
     out_name = f"VIDEO_COLLAGE_{style_id:02d}_{style_slug}.mp4"
     out_path = str(FINAL_EXPORT_DIR / out_name)
-    await asyncio.to_thread(
-        render_video_collage_segment,
-        v_paths,
-        output_path=out_path,
-        duration=max(2.0, min(15.0, float(payload.duration))),
-        style_id=style_id,
-        is_fast=bool(payload.is_fast),
-    )
+    try:
+        await asyncio.to_thread(
+            render_video_collage_segment,
+            v_paths,
+            output_path=out_path,
+            duration=max(2.0, min(15.0, float(payload.duration))),
+            style_id=style_id,
+            is_fast=bool(payload.is_fast),
+        )
+    except ValueError as ve:
+        return {"status": "error", "message": str(ve)}
     size_mb = round(Path(out_path).stat().st_size / (1024 * 1024), 2)
     return {
         "status": "ok",

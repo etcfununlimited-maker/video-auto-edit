@@ -128,20 +128,21 @@ def _probe_has_audio(media_path: str) -> bool:
 
 
 class _ClipReader:
-    def __init__(self, path: str, target_fps: float = 30.0):
+    def __init__(self, path: str, target_fps: float = 30.0, start_offset: float = 0.0, center_override: tuple[float, float] = None):
         self.path = str(path)
-        self.cx, self.cy = detect_vlogger_center(self.path)
+        self.cx, self.cy = center_override if center_override is not None else detect_vlogger_center(self.path)
         self.cap = cv2.VideoCapture(self.path)
         self.src_fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 30.0)
         if self.src_fps <= 1.0 or self.src_fps > 120.0:
             self.src_fps = 30.0
         self.total_frames = max(1, int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1))
         self.target_fps = target_fps
+        self.start_offset_frames = int(round(max(0.0, float(start_offset)) * self.src_fps))
         self.last_frame = None
         self.cur_pos = -1
 
     def get_frame_at_t(self, t_sec: float) -> np.ndarray:
-        idx = int(round(t_sec * self.src_fps)) % self.total_frames
+        idx = (self.start_offset_frames + int(round(t_sec * self.src_fps))) % self.total_frames
         if idx == self.cur_pos and self.last_frame is not None:
             return self.last_frame
         if idx < self.cur_pos or idx > self.cur_pos + 3:
@@ -458,7 +459,28 @@ def render_video_collage_segment(
     fps = 30.0
     total_frames = max(30, int(round(duration * fps)))
 
-    readers = [_ClipReader(p, target_fps=fps) for p in valid]
+    if len(valid) == 1:
+        cap_chk = cv2.VideoCapture(valid[0])
+        c_fps = float(cap_chk.get(cv2.CAP_PROP_FPS) or 30.0)
+        c_frames = int(cap_chk.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        cap_chk.release()
+        clip_dur = (c_frames / c_fps) if (c_fps > 1.0 and c_frames > 0) else 0.0
+        if clip_dur <= 10.0:
+            raise ValueError(f"Single-clip video collages require a clip longer than 10s (this clip is {clip_dur:.1f}s). Select a longer clip or multiple clips.")
+        n_slots = min(6, max(2, int(VIDEO_COLLAGE_STYLES_CATALOG[style_id]["clips"][1])))
+        usable_span = max(0.0, clip_dur - duration)
+        shared_center = detect_vlogger_center(valid[0])
+        readers = [
+            _ClipReader(
+                valid[0],
+                target_fps=fps,
+                start_offset=usable_span * (i / max(1, n_slots - 1)),
+                center_override=shared_center,
+            )
+            for i in range(n_slots)
+        ]
+    else:
+        readers = [_ClipReader(p, target_fps=fps) for p in valid]
     audio_src = next((p for p in valid if _probe_has_audio(p)), None)
 
     cmd = [
