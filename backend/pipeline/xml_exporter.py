@@ -996,6 +996,7 @@ def export_premiere_fcp_xml(
 
     # Store clip metadata for linking with audio track
     clip_records = []
+    a1_counter = 0
 
     for idx, c in enumerate(v1_clips):
         c_path = c.get("path", "")
@@ -1032,9 +1033,16 @@ def export_premiere_fcp_xml(
         is_muted = bool(c.get("muted", False))
         vol_pct = float(c.get("volume", 100))
         denoise_pct = float(c.get("noise_suppression", 75))
+        has_a1_link = (not is_photo and not bool(c.get("is_collage", False)))
+        if has_a1_link:
+            a1_counter += 1
+            a1_idx = a1_counter
+        else:
+            a1_idx = None
 
         clip_records.append({
             "idx": idx + 1,
+            "a1_idx": a1_idx,
             "p_obj": p_obj,
             "meta": meta,
             "file_id": file_id,
@@ -1123,12 +1131,12 @@ def export_premiere_fcp_xml(
         ET.SubElement(l_v, "trackindex").text = "1"
         ET.SubElement(l_v, "clipindex").text = str(idx + 1)
 
-        if not is_photo and not c.get("is_collage"):
+        if has_a1_link:
             l_a = ET.SubElement(clipitem, "link")
             ET.SubElement(l_a, "linkclipref").text = clip_id_a
             ET.SubElement(l_a, "mediatype").text = "audio"
             ET.SubElement(l_a, "trackindex").text = "1"
-            ET.SubElement(l_a, "clipindex").text = str(idx + 1)
+            ET.SubElement(l_a, "clipindex").text = str(a1_idx)
             ET.SubElement(l_a, "groupindex").text = "1"
 
     # --- TRACK 2 (V2 Title & Text Behind Person Overlay as Graphic clipitem) ---
@@ -1316,7 +1324,7 @@ def export_premiere_fcp_xml(
         ET.SubElement(l_a, "linkclipref").text = rec["clip_id_a"]
         ET.SubElement(l_a, "mediatype").text = "audio"
         ET.SubElement(l_a, "trackindex").text = "1"
-        ET.SubElement(l_a, "clipindex").text = str(rec["idx"])
+        ET.SubElement(l_a, "clipindex").text = str(rec["a1_idx"])
         ET.SubElement(l_a, "groupindex").text = "1"
 
         # Note: Premiere Pro's FCP7 XML importer does not support custom <effectid>denoise</effectid>
