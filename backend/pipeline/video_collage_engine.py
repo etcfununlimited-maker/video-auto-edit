@@ -99,7 +99,7 @@ def detect_vlogger_center(video_path: str) -> tuple[float, float]:
     return (0.50, 0.42)
 
 
-def vlogger_safe_cover_crop(frame: np.ndarray, tw: int, th: int, cx: float = 0.50, cy: float = 0.42) -> np.ndarray:
+def vlogger_safe_cover_crop(frame: np.ndarray, tw: int, th: int, cx: float = 0.50, cy: float = 0.42, center_y_bias: float = 0.44) -> np.ndarray:
     """
     Resizes frame to cover (tw, th) and crops around (cx, cy) so the vlogger is kept centered
     and never cut off at edges.
@@ -113,7 +113,7 @@ def vlogger_safe_cover_crop(frame: np.ndarray, tw: int, th: int, cx: float = 0.5
     resized = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
 
     target_x = int(round(cx * nw - tw * 0.5))
-    target_y = int(round(cy * nh - th * 0.44))
+    target_y = int(round(cy * nh - th * center_y_bias))
     x0 = max(0, min(nw - tw, target_x))
     y0 = max(0, min(nh - th, target_y))
     return resized[y0:y0 + th, x0:x0 + tw]
@@ -310,11 +310,13 @@ def _render_frame_for_style(style_id: int, readers: list[_ClipReader], t_sec: fl
         _paste_masked(canvas, left_img, mask)
         cv2.line(canvas, (int(W * 0.68), 0), (int(W * 0.32), H), (250, 204, 21), 6)
 
-    elif style_id == 11:  # Bubble Inset (Circular facecam)
+    elif style_id == 11:  # Bubble Inset (Circular facecam - face dead-center inside round circle)
         canvas[:] = get_cropped(0, W, H)
         rad = int(min(W, H) * 0.21)
         cx_b, cy_b = W - rad - 36, H - rad - 36
-        bub = get_cropped(1, rad * 2, rad * 2)
+        bub_r = readers[1 % n]
+        bub_fr = bub_r.get_frame_at_t(t_sec)
+        bub = vlogger_safe_cover_crop(bub_fr, rad * 2, rad * 2, bub_r.cx, bub_r.cy, center_y_bias=0.50)
         mask = np.zeros((H, W), dtype=np.uint8)
         cv2.circle(mask, (cx_b, cy_b), rad, 255, -1)
         full_bub = np.zeros_like(canvas)

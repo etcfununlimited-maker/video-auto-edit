@@ -2926,11 +2926,19 @@ function showStage0VcModal(data) {
     if (recBtn) {
         recBtn.innerText = `✨ Use Recommended (${stage0RecommendedVcCount}) & Start Stages 1–12`;
     }
+    const customInput = document.getElementById("s0-vc-custom");
+    if (customInput) customInput.value = stage0RecommendedVcCount;
     modal.style.display = "flex";
 }
 
 function submitStage0RecommendedCollages() {
     submitStage0CollageDecision(stage0RecommendedVcCount);
+}
+
+function submitStage0CustomCollages() {
+    const customInput = document.getElementById("s0-vc-custom");
+    const val = Math.max(0, Math.min(20, parseInt(customInput?.value || "0", 10) || 0));
+    submitStage0CollageDecision(val);
 }
 
 async function submitStage0CollageDecision(count) {

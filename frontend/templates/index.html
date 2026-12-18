@@ -1501,6 +1501,11 @@
                 <button class="btn btn-secondary" onclick="submitStage0CollageDecision(15)">15 Collages</button>
                 <button class="btn btn-secondary" onclick="submitStage0CollageDecision(20)">20 Collages</button>
             </div>
+            <div style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 16px;">
+                <label for="s0-vc-custom" style="font-size: 13px; color: #cbd5e1; font-weight: 600;">Custom count (0–20):</label>
+                <input type="number" id="s0-vc-custom" min="0" max="20" value="15" style="width: 72px; padding: 6px 10px; border-radius: 8px; border: 1.5px solid rgba(56, 189, 248, 0.5); background: rgba(15, 23, 42, 0.9); color: #f8fafc; font-size: 14px; font-weight: 700; text-align: center;">
+                <button class="btn btn-primary" style="padding: 6px 14px; font-size: 12.5px;" onclick="submitStage0CustomCollages()">Apply &amp; Start</button>
+            </div>
             <button class="btn btn-success" id="btn-s0-use-rec" style="background: #10b981; border-color: #10b981; padding: 12px 26px; font-size: 14px; font-weight: 700;" onclick="submitStage0RecommendedCollages()">
                 ✨ Use Recommended &amp; Start Stages 1–12
             </button>
