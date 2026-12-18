@@ -292,16 +292,21 @@ def filter_cuts_with_scenic_and_word_protection(raw_cuts: list[dict], scenes: li
     preserved_scenic_silences = []
     filler_cuts = []
 
-    # 1. Process filler words ("um", "uh", "matlab")
-    for w in words:
+    # 1. Process filler words ("um", "uh", "matlab") with smooth word-boundary protection
+    for idx_w, w in enumerate(words):
         if w.get("is_filler") and not w.get("deleted"):
-            filler_cuts.append({
-                "start": max(0.0, w["start"] - 0.04),
-                "end": w["end"] + 0.04,
-                "duration": round(w["end"] - w["start"] + 0.08, 3),
-                "type": "filler_word",
-                "word": w["word"]
-            })
+            prev_real_end = max((words[k]["end"] for k in range(idx_w - 1, -1, -1) if not words[k].get("is_filler")), default=0.0)
+            next_real_start = min((words[k]["start"] for k in range(idx_w + 1, len(words)) if not words[k].get("is_filler")), default=w["end"] + 10.0)
+            safe_f_start = max(w["start"] - 0.02, prev_real_end + 0.08)
+            safe_f_end = min(w["end"] + 0.02, next_real_start - 0.08)
+            if (safe_f_end - safe_f_start) >= 0.06:
+                filler_cuts.append({
+                    "start": round(safe_f_start, 3),
+                    "end": round(safe_f_end, 3),
+                    "duration": round(safe_f_end - safe_f_start, 3),
+                    "type": "filler_word",
+                    "word": w["word"]
+                })
 
     # 2. Process silence cuts with strict word boundary protection
     for cut in raw_cuts:

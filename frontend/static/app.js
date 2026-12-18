@@ -184,6 +184,12 @@ function updateLiveRenderMonitor(detail, progress, status) {
 }
 
 function handleProgressUpdate(data) {
+    if (data.type === "stage3_retake_review") {
+        showStage3RetakeModal(data);
+        showToast("Stage 3 Review: Approve retakes & filler trims to continue!", "info");
+        return;
+    }
+
     if (data.type === "stage11_pause_decision") {
         console.log("Stage 11 complete: Paused for export decision", data);
         showStage11DecisionModal(data);
@@ -353,6 +359,9 @@ function handleProgressUpdate(data) {
                 if (data.preview_url && videoPlayer && !videoPlayer.getAttribute("src")) {
                     loadVideoIntoPlayer(data.preview_url, true, data.preview_url.split('/').pop());
                 }
+            }
+            if (data.stage3_paused && data.stage3_review_data) {
+                showStage3RetakeModal(data.stage3_review_data);
             }
             if (data.stage11_paused) {
                 showStage11DecisionModal(data);
@@ -2892,6 +2901,62 @@ window.selectAllRawFiles = selectAllRawFiles;
 window.clearFileSelection = clearFileSelection;
 window.updateSelectionCountBadge = updateSelectionCountBadge;
 window.saveAudioSettingsAndTitle = saveAudioSettingsAndTitle;
+
+// ---------------- STAGE 3 RETAKE & FILLER REVIEW GATE ----------------
+function showStage3RetakeModal(data) {
+    const modal = document.getElementById("stage3-retake-modal");
+    if (!modal) return;
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+    setTxt("s3-retakes-count", data.retakes_count || 0);
+    setTxt("s3-fillers-count", data.fillers_count || 0);
+    setTxt("s3-silences-count", data.silences_gt1s_count || 0);
+    setTxt("s3-saved-sec", `${data.total_saved_sec || 0}s`);
+
+    const listEl = document.getElementById("s3-retakes-list");
+    if (listEl) {
+        const retakes = data.retakes || [];
+        if (retakes.length === 0) {
+            listEl.innerHTML = `<div style="padding: 14px; background: rgba(15,23,42,0.65); border-radius: 8px; color: #94a3b8; font-size: 12.5px; text-align: center;">No repeated retakes detected — fillers &amp; &gt;1s silences are ready for smooth trimming!</div>`;
+        } else {
+            listEl.innerHTML = retakes.map(r => `
+                <label style="display: flex; align-items: flex-start; gap: 10px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 10px 12px; cursor: pointer;">
+                    <input type="checkbox" class="s3-retake-cb" value="${r.id}" checked style="margin-top: 3px; width: 15px; height: 15px; accent-color: #f59e0b;">
+                    <div style="flex: 1; font-size: 12.5px;">
+                        <div style="display: flex; justify-content: space-between; color: #f8fafc; font-weight: 700;">
+                            <span>🎬 ${r.clip_name} (${Number(r.start).toFixed(1)}s – ${Number(r.end).toFixed(1)}s)</span>
+                            <span style="color: #34d399;">-${Number(r.duration).toFixed(1)}s</span>
+                        </div>
+                        <div style="color: #cbd5e1; margin-top: 3px;">${r.reason || "Repeated take"}</div>
+                        <div style="color: #fbbf24; font-size: 11.5px; margin-top: 2px;">✨ ${r.recommendation || "Keep best take & merge cleanly"}</div>
+                    </div>
+                </label>
+            `).join("");
+        }
+    }
+    modal.style.display = "flex";
+}
+
+function toggleAllStage3Retakes(checked) {
+    document.querySelectorAll(".s3-retake-cb").forEach(cb => { cb.checked = checked; });
+}
+
+async function submitStage3Decision() {
+    const modal = document.getElementById("stage3-retake-modal");
+    const approveFillers = document.getElementById("s3-approve-fillers")?.checked ?? true;
+    const approvedIds = Array.from(document.querySelectorAll(".s3-retake-cb:checked")).map(cb => cb.value);
+    if (modal) modal.style.display = "none";
+    showToast(`Approved ${approvedIds.length} retake trims — continuing Stages 4–12...`, "info");
+    try {
+        await fetch("/api/pipeline/stage3-decision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ approve_fillers: approveFillers, approved_retake_ids: approvedIds })
+        });
+    } catch (err) {
+        console.error("Stage 3 decision error:", err);
+        showToast("Failed to submit Stage 3 approval: " + err.message, "error");
+    }
+}
 
 // ---------------- STAGE 11 EXPORT DECISION GATE ----------------
 function showStage11DecisionModal(data) {

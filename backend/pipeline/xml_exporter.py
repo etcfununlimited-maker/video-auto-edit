@@ -948,6 +948,26 @@ def export_premiere_fcp_xml(
     # Replaces raw vertical videos on Track V1 with 1080p widescreen composites (zero black bars!)
     v1_clips = pre_render_xml_vertical_ambient(v1_clips, width=width, height=height, fps=fps, force_rerender=force_rerender_vertical, progress_callback=progress_callback)
 
+    # Expand approved keep_segments (fillers, >1s silences, & approved retakes already trimmed!)
+    expanded_v1 = []
+    for c in v1_clips:
+        keep_segs = c.get("keep_segments")
+        if keep_segs and not c.get("is_photo") and not c.get("is_collage"):
+            for seg_s, seg_e in keep_segs:
+                seg_dur = round(float(seg_e) - float(seg_s), 3)
+                if seg_dur < 0.1:
+                    continue
+                sub_c = dict(c)
+                sub_c["in_point"] = float(seg_s)
+                sub_c["out_point"] = float(seg_e)
+                sub_c["duration"] = seg_dur
+                sub_c.pop("keep_segments", None)
+                expanded_v1.append(sub_c)
+        else:
+            expanded_v1.append(c)
+    if expanded_v1:
+        v1_clips = expanded_v1
+
     # Calculate total duration in frames
     total_frames = 0
     for c in v1_clips:
@@ -1011,7 +1031,8 @@ def export_premiere_fcp_xml(
         ext = p_obj.suffix.lower()
         is_photo = ext in {".jpg", ".jpeg", ".png", ".heic", ".webp"}
         dur_sec = float(c.get("duration", 4.0 if is_photo else 10.0))
-        file_dur = dur_sec
+        meta_dur = float(meta.get("duration", 0.0)) if meta else 0.0
+        file_dur = meta_dur if meta_dur > dur_sec else dur_sec
         file_frames = max(1, int(round(file_dur * fps)))
 
         in_sec = float(c.get("in_point", 0.0))

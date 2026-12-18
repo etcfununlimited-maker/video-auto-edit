@@ -326,7 +326,8 @@ def build_multi_clip_movie_pipeline(
     text_behind: dict = None,
     director_effects: dict = None,
     render_mode: str = "fast_preview",
-    audio_settings: dict = None
+    audio_settings: dict = None,
+    per_clip_keep_segments: dict = None
 ) -> str:
     """
     Assembles all authentic raw clips into the master movie:
@@ -649,41 +650,60 @@ def build_multi_clip_movie_pipeline(
             enc_crf = "23" if is_fast else "18"
 
             has_audio = elem["meta"].get("has_audio", True)
-            if has_audio:
-                cmd = [
-                    FFMPEG_PATH, "-y",
-                    "-threads", "0",
-                    "-i", str(c_p),
-                    "-vf", f"setpts=PTS-STARTPTS,{vf_scale}",
-                    "-af", f"asetpts=PTS-STARTPTS,{af}",
-                    "-r", "30", "-fps_mode", "cfr",
-                    "-c:v", "libx264", "-preset", enc_preset, "-crf", enc_crf,
-                    "-pix_fmt", "yuv420p", "-video_track_timescale", "30000",
-                    "-g", "30", "-keyint_min", "30",
-                    "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
-                    "-shortest",
-                    str(out_seg)
-                ]
-            else:
-                fc_seg = f"[0:v]setpts=PTS-STARTPTS,{vf_scale}[vout];anullsrc=r=48000:cl=stereo[aout]"
-                cmd = [
-                    FFMPEG_PATH, "-y",
-                    "-threads", "0",
-                    "-i", str(c_p),
-                    "-filter_complex", fc_seg,
-                    "-map", "[vout]", "-map", "[aout]",
-                    "-t", f"{dur:.3f}",
-                    "-r", "30", "-fps_mode", "cfr",
-                    "-c:v", "libx264", "-preset", enc_preset, "-crf", enc_crf,
-                    "-pix_fmt", "yuv420p", "-video_track_timescale", "30000",
-                    "-g", "30", "-keyint_min", "30",
-                    "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
-                    str(out_seg)
-                ]
-            subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-            update_live_render_frame_snapshot(str(out_seg), is_photo=False)
-            temp_processed_segments.append(str(out_seg))
-            concat_lines.append(f"file '{str(out_seg).replace(chr(92), '/')}'")
+            raw_fname = Path(c_p).name
+            keep_segs = None
+            if per_clip_keep_segments:
+                keep_segs = per_clip_keep_segments.get(raw_fname) or per_clip_keep_segments.get(str(c_p))
+            if not keep_segs:
+                keep_segs = [(0.0, dur)]
+
+            for seg_idx_k, (seg_s, seg_e) in enumerate(keep_segs):
+                seg_dur = round(float(seg_e) - float(seg_s), 3)
+                if seg_dur < 0.1:
+                    continue
+                seg_out_path = out_seg if len(keep_segs) == 1 else out_seg.with_name(f"{out_seg.stem}_k{seg_idx_k:02d}{out_seg.suffix}")
+                fade_seg = min(0.060, round(seg_dur / 4.0, 3))
+                fade_out_seg = max(0.0, round(seg_dur - fade_seg, 3))
+                af_seg = f"{dsp_audio}aresample=async=1000:first_pts=0,afade=t=in:ss=0:d={fade_seg:.3f}:curve=qsin,afade=t=out:st={fade_out_seg:.3f}:d={fade_seg:.3f}:curve=qsin,aformat=sample_rates=48000:channel_layouts=stereo"
+                seek_args = ["-ss", f"{float(seg_s):.3f}", "-t", f"{seg_dur:.3f}"] if len(keep_segs) > 1 or float(seg_s) > 0.01 else []
+
+                if has_audio:
+                    cmd = [
+                        FFMPEG_PATH, "-y",
+                        "-threads", "0",
+                        *seek_args,
+                        "-i", str(c_p),
+                        "-vf", f"setpts=PTS-STARTPTS,{vf_scale}",
+                        "-af", f"asetpts=PTS-STARTPTS,{af_seg}",
+                        "-r", "30", "-fps_mode", "cfr",
+                        "-c:v", "libx264", "-preset", enc_preset, "-crf", enc_crf,
+                        "-pix_fmt", "yuv420p", "-video_track_timescale", "30000",
+                        "-g", "30", "-keyint_min", "30",
+                        "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+                        "-shortest",
+                        str(seg_out_path)
+                    ]
+                else:
+                    fc_seg = f"[0:v]setpts=PTS-STARTPTS,{vf_scale}[vout];anullsrc=r=48000:cl=stereo[aout]"
+                    cmd = [
+                        FFMPEG_PATH, "-y",
+                        "-threads", "0",
+                        *seek_args,
+                        "-i", str(c_p),
+                        "-filter_complex", fc_seg,
+                        "-map", "[vout]", "-map", "[aout]",
+                        "-t", f"{seg_dur:.3f}",
+                        "-r", "30", "-fps_mode", "cfr",
+                        "-c:v", "libx264", "-preset", enc_preset, "-crf", enc_crf,
+                        "-pix_fmt", "yuv420p", "-video_track_timescale", "30000",
+                        "-g", "30", "-keyint_min", "30",
+                        "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+                        str(seg_out_path)
+                    ]
+                subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+                update_live_render_frame_snapshot(str(seg_out_path), is_photo=False)
+                temp_processed_segments.append(str(seg_out_path))
+                concat_lines.append(f"file '{str(seg_out_path).replace(chr(92), '/')}'")
             seg_counter += 1
 
     if not concat_lines:

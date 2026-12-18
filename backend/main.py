@@ -406,6 +406,12 @@ def get_workflow_grids():
 active_pipeline_task: Optional[asyncio.Task] = None
 active_cancellation_requested: bool = False
 
+# Stage 3 Retake & Filler Review Gate Globals
+stage3_paused: bool = False
+stage3_decision_payload: Optional[dict] = None
+stage3_decision_event: Optional[asyncio.Event] = None
+stage3_review_data: Optional[dict] = None
+
 # Stage 11 Export Decision Gate Globals
 stage11_paused: bool = False
 stage11_decision: Optional[str] = None
@@ -667,19 +673,156 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             scenes = []
             await update_grid("grid_scenic", "skipped", 100, 0, 0, "Bypassed (Scene Detection Off)", 22)
 
-        # --- GRID 3: Silence & Filler Removal + Retake Arbiter ---
+        # --- GRID 3: Silence (>1s) & Filler Removal + Retake Arbiter ---
         if enabled_grids.get("grid_silence", True):
-            await update_grid("grid_silence", "in_progress", 35, 6, 8, "Detecting dead air, 'um'/'uh' and running Two-Pass Retake Arbitration", 22)
-            silence_res = await asyncio.to_thread(process_silence_and_retakes, active_clip, scenes, transcript)
-            current_project["cuts"] = silence_res["cuts"]
-            current_project["preserved_scenic_silences"] = silence_res["preserved_scenic_silences"]
-            current_project["retakes"] = silence_res["retakes_detected"]
-            current_project["surviving_words"] = silence_res.get("surviving_words", [])
-            await update_grid("grid_silence", "completed", 100, 0, 0, f"Purged {silence_res['cut_count']} cuts (Saved {silence_res['total_time_saved_sec']}s). Two-pass verified: 0 residual duplicates!", 16)
+            from backend.pipeline.renderer import build_timeline_segments
+            await update_grid("grid_silence", "in_progress", 10, 6, 8, "Scanning all clips for >1s silences, fillers & spoken retakes...", 22)
+            video_only_g3 = [
+                vf for vf in valid_files
+                if Path(vf).suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp"}
+            ]
+            if not video_only_g3:
+                video_only_g3 = [active_clip]
+
+            per_clip_raw_cuts = {}
+            per_clip_durations = {}
+            all_retake_items = []
+            total_fillers_cnt = 0
+            total_silences_gt1s_cnt = 0
+            all_cuts_flat = []
+            all_preserved_scenic = []
+            all_surviving_words = []
+            tot_g3 = len(video_only_g3)
+
+            for idx_g3, vf_g3 in enumerate(video_only_g3):
+                if active_cancellation_requested:
+                    break
+                vf_name = Path(vf_g3).name
+                pct_g3 = min(92, max(10, int(((idx_g3 + 1) / max(1, tot_g3)) * 90)))
+                rem_g3 = max(1, tot_g3 - idx_g3 - 1)
+                await update_grid("grid_silence", "in_progress", pct_g3, 1, rem_g3, f"Arbitrating {idx_g3 + 1}/{tot_g3}: {vf_name}", 22 + rem_g3)
+
+                tr_g3 = transcript if len(video_only_g3) == 1 else await asyncio.to_thread(
+                    transcribe_video, vf_g3, language=settings.get("language", "auto"),
+                    model_tier=settings.get("model_tier", "large-v3"),
+                    script_mode=settings.get("script_mode", "roman")
+                )
+                scenes_g3 = scenes if len(video_only_g3) == 1 else []
+                s_res = await asyncio.to_thread(process_silence_and_retakes, vf_g3, scenes_g3, tr_g3)
+
+                m_g3 = probe_media(vf_g3)
+                clip_dur_g3 = float(m_g3.get("duration", 0.0)) if m_g3 else 0.0
+                if clip_dur_g3 <= 0.1:
+                    clip_dur_g3 = float(tr_g3.get("duration", 0.0) or 0.0)
+                per_clip_durations[vf_name] = clip_dur_g3
+
+                filler_sil_cuts = []
+                for c_item in s_res.get("cuts", []):
+                    ctype = c_item.get("type", "silence")
+                    cdur = float(c_item.get("duration", 0.0))
+                    if ctype == "filler_word":
+                        total_fillers_cnt += 1
+                        filler_sil_cuts.append(c_item)
+                    elif ctype in ("retake_repeat", "verbal_stumble", "retake", "pass2_duplicate"):
+                        pass  # handled below in retake approval list
+                    elif cdur >= 1.0:
+                        total_silences_gt1s_cnt += 1
+                        filler_sil_cuts.append(c_item)
+
+                clip_retakes = []
+                for r_idx, r_item in enumerate(s_res.get("retakes_detected", [])):
+                    rid = f"retake_{len(all_retake_items)}"
+                    r_entry = {
+                        "id": rid,
+                        "clip_name": vf_name,
+                        "clip_path": str(vf_g3),
+                        "start": r_item.get("start", 0.0),
+                        "end": r_item.get("end", 0.0),
+                        "duration": r_item.get("duration", 0.0),
+                        "type": r_item.get("type", "retake"),
+                        "reason": r_item.get("reason", "Repeated phrase / stumble"),
+                        "recommendation": "Trim earlier stumble & keep best take (merge cleanly)",
+                    }
+                    all_retake_items.append(r_entry)
+                    clip_retakes.append(r_entry)
+
+                per_clip_raw_cuts[vf_name] = {
+                    "filler_silence": filler_sil_cuts,
+                    "retakes": clip_retakes,
+                }
+                all_cuts_flat.extend(filler_sil_cuts)
+                all_cuts_flat.extend(clip_retakes)
+                all_preserved_scenic.extend(s_res.get("preserved_scenic_silences", []))
+                all_surviving_words.extend(s_res.get("surviving_words", []))
+
+            current_project["cuts"] = all_cuts_flat
+            current_project["preserved_scenic_silences"] = all_preserved_scenic
+            current_project["retakes"] = all_retake_items
+            current_project["surviving_words"] = all_surviving_words
+
+            total_saved_g3 = round(sum(float(c.get("duration", 0.0)) for c in all_cuts_flat), 1)
+            approved_retake_ids = {r["id"] for r in all_retake_items}
+            approve_fillers_flag = True
+
+            # Stage 3 Retake & Filler Review Pause Gate (only pause when retakes, fillers, or >1s silences are found)
+            if len(all_retake_items) > 0 or (total_fillers_cnt + total_silences_gt1s_cnt) > 0:
+                global stage3_paused, stage3_decision_payload, stage3_decision_event, stage3_review_data
+                stage3_paused = True
+                stage3_decision_payload = None
+                stage3_decision_event = asyncio.Event()
+                stage3_review_data = {
+                    "retakes_count": len(all_retake_items),
+                    "fillers_count": total_fillers_cnt,
+                    "silences_gt1s_count": total_silences_gt1s_cnt,
+                    "total_saved_sec": total_saved_g3,
+                    "retakes": all_retake_items,
+                }
+                await update_grid("grid_silence", "in_progress", 95, 0, 0, f"Found {len(all_retake_items)} retakes, {total_fillers_cnt} fillers & {total_silences_gt1s_cnt} silences (>1s) — Awaiting approval", 16)
+                await broadcast_progress({
+                    "type": "stage3_retake_review",
+                    **stage3_review_data
+                })
+                try:
+                    await stage3_decision_event.wait()
+                except (asyncio.CancelledError, GeneratorExit):
+                    stage3_paused = False
+                    stage3_review_data = None
+                    raise
+                stage3_paused = False
+                stage3_review_data = None
+                if active_cancellation_requested:
+                    current_project["is_processing"] = False
+                    return
+                if stage3_decision_payload:
+                    approve_fillers_flag = bool(stage3_decision_payload.get("approve_fillers", True))
+                    approved_retake_ids = set(stage3_decision_payload.get("approved_retake_ids", []))
+
+            # Build per-clip keep_segments from user-approved fillers/silences + retakes
+            per_clip_keep_segments = {}
+            approved_total_cuts = 0
+            approved_total_saved = 0.0
+            for vf_name, c_bundle in per_clip_raw_cuts.items():
+                clip_dur_g3 = per_clip_durations.get(vf_name, 0.0)
+                chosen_cuts = []
+                if approve_fillers_flag:
+                    chosen_cuts.extend(c_bundle["filler_silence"])
+                for r_entry in c_bundle["retakes"]:
+                    if r_entry["id"] in approved_retake_ids:
+                        chosen_cuts.append(r_entry)
+                if chosen_cuts and clip_dur_g3 > 0.2:
+                    segs = build_timeline_segments(clip_dur_g3, chosen_cuts)
+                    if segs:
+                        per_clip_keep_segments[vf_name] = segs
+                        approved_total_cuts += len(chosen_cuts)
+                        approved_total_saved += sum(float(c.get("duration", 0.0)) for c in chosen_cuts)
+
+            current_project["per_clip_keep_segments"] = per_clip_keep_segments
+            await update_grid("grid_silence", "completed", 100, 0, 0, f"Approved {approved_total_cuts} cuts (Saved {round(approved_total_saved, 1)}s) — Smooth word transitions primed!", 16)
         else:
             current_project["cuts"] = []
             current_project["preserved_scenic_silences"] = []
             current_project["retakes"] = []
+            current_project["per_clip_keep_segments"] = {}
             await update_grid("grid_silence", "skipped", 100, 0, 0, "Bypassed (Continuous timeline preserved)", 16)
 
         # --- GRID 5: Smart Reframer & Face Tracker (9:16) ---
@@ -855,12 +998,16 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 is_img = ext in [".jpg", ".jpeg", ".png", ".heic", ".webp"]
                 raw_dur = float(m.get("duration", 0.0)) if m else 0.0
                 clip_dur = 4.0 if (is_img or raw_dur <= 0.1) else raw_dur
-                xml_clips.append({
+                xml_clip_obj = {
                     "path": f_path,
                     "in_point": 0.0,
                     "duration": clip_dur,
                     "track": "V1"
-                })
+                }
+                keep_segs_map = current_project.get("per_clip_keep_segments") or {}
+                if not is_img and Path(f_path).name in keep_segs_map:
+                    xml_clip_obj["keep_segments"] = keep_segs_map[Path(f_path).name]
+                xml_clips.append(xml_clip_obj)
 
             eff_aspect_xml = "9:16" if settings.get("aspect_ratio") == "9:16" else "16:9"
             text_behind_cfg_xml = current_project.get("settings", {}).get("text_behind_person") or {}
@@ -1070,7 +1217,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 text_behind=text_behind_cfg,
                 director_effects=director_fx_cfg,
                 render_mode=current_project.get("settings", {}).get("render_mode", "fast_preview"),
-                audio_settings=audio_settings
+                audio_settings=audio_settings,
+                per_clip_keep_segments=current_project.get("per_clip_keep_segments")
             )
         else:
             # Single clip master render with universal compatibility
@@ -1343,9 +1491,12 @@ async def reset_vlogs_endpoint():
     core Step 1-12 pipeline/frontend files.
     """
     import shutil
-    global active_cancellation_requested, stage11_paused, stage11_decision
+    global active_cancellation_requested, stage3_paused, stage3_decision_payload, stage3_review_data, stage11_paused, stage11_decision
     stop_running_pipeline()
     await asyncio.sleep(0.15)
+    stage3_paused = False
+    stage3_decision_payload = None
+    stage3_review_data = None
     stage11_paused = False
     stage11_decision = None
 
@@ -1424,6 +1575,29 @@ async def reset_vlogs_endpoint():
         "freed_mb": freed_mb,
         "message": f"Reset Vlogs complete: deleted {deleted_files} old temp/collage/export files ({freed_mb} MB freed). Core Step 1-12 files, raw_input/, and MUSIC/ preserved."
     }
+
+# ----------------- STAGE 3 RETAKE & FILLER REVIEW ENDPOINTS -----------------
+
+class Stage3DecisionPayload(BaseModel):
+    approve_fillers: bool = True
+    approved_retake_ids: List[str] = []
+
+@app.post("/api/pipeline/stage3-decision")
+async def stage3_decision_endpoint(payload: Stage3DecisionPayload):
+    """Submits user approval for Stage 3 fillers/silences (>1s) & retake trims."""
+    global stage3_paused, stage3_decision_payload, stage3_decision_event
+    if not stage3_paused or stage3_decision_event is None:
+        return {"status": "error", "message": "Pipeline is not currently paused at Stage 3"}
+    stage3_decision_payload = {
+        "approve_fillers": payload.approve_fillers,
+        "approved_retake_ids": payload.approved_retake_ids,
+    }
+    stage3_decision_event.set()
+    return {"status": "ok", "approved_retakes": len(payload.approved_retake_ids), "approve_fillers": payload.approve_fillers}
+
+@app.get("/api/pipeline/stage3-status")
+async def get_stage3_status():
+    return {"paused": stage3_paused, "review_data": stage3_review_data}
 
 # ----------------- STAGE 11 DECISION GATE ENDPOINTS -----------------
 
@@ -2948,6 +3122,8 @@ async def websocket_progress_endpoint(websocket: WebSocket):
             "elapsed_sec": current_project["elapsed_sec"],
             "is_processing": current_project["is_processing"],
             "is_done": is_all_done,
+            "stage3_paused": stage3_paused,
+            "stage3_review_data": stage3_review_data,
             "stage11_paused": stage11_paused,
             "preview_url": current_project.get("preview_url")
         })
