@@ -2975,6 +2975,76 @@ async function generateSelectedVideoCollage() {
     }
 }
 
+async function loadAutoVideoCollagePlan() {
+    const sumEl = document.getElementById("vc-auto-plan-summary");
+    const listEl = document.getElementById("vc-auto-plan-list");
+    const genBtn = document.getElementById("btn-vc-gen-selected-plan");
+    if (sumEl) sumEl.innerText = "Analyzing entire vlog duration...";
+    try {
+        const res = await fetch("/api/video-collages/auto-plan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filenames: Array.from(selectedFileNames || []), duration: 4.0 })
+        });
+        const data = await res.json();
+        const plan = data.plan || [];
+        if (sumEl) {
+            sumEl.innerText = `Vlog: ${data.total_duration_min || 0} min • ${data.eligible_clips || 0} clips >10s • Recommended: ${data.target_count || 0} video collages`;
+        }
+        if (listEl) {
+            if (plan.length === 0) {
+                listEl.style.display = "none";
+                if (genBtn) genBtn.style.display = "none";
+                return;
+            }
+            listEl.style.display = "flex";
+            listEl.innerHTML = plan.map(it => `
+                <label style="display:flex; align-items:center; gap:8px; background:rgba(30,41,59,0.7); padding:6px 10px; border-radius:6px; font-size:12px; color:#e2e8f0; cursor:pointer;">
+                    <input type="checkbox" class="vc-plan-cb" value="${it.index}" checked style="accent-color:#38bdf8;">
+                    <span><strong>#${it.index}</strong> • ${it.style_name} (Style ${it.style_id}) — <span style="color:#94a3b8;">${it.clip_name} (${it.clip_duration}s)</span></span>
+                </label>
+            `).join("");
+            if (genBtn) genBtn.style.display = "inline-flex";
+        }
+    } catch (e) {
+        if (sumEl) sumEl.innerText = "Error analyzing vlog: " + e.message;
+    }
+}
+
+async function generateAutoPlannedVideoCollages() {
+    const btn = document.getElementById("btn-vc-gen-selected-plan");
+    const chosenIndices = Array.from(document.querySelectorAll(".vc-plan-cb:checked")).map(cb => parseInt(cb.value, 10));
+    if (chosenIndices.length === 0) {
+        showToast("Please select at least 1 collage from the recommended plan.", "error");
+        return;
+    }
+    if (btn) { btn.disabled = true; btn.innerText = "Generating..."; }
+    showToast(`Generating ${chosenIndices.length} selected video collages...`, "info");
+    try {
+        const res = await fetch("/api/video-collages/auto-generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                filenames: Array.from(selectedFileNames || []),
+                duration: 4.0,
+                is_fast: (typeof currentRenderMode !== "undefined" && currentRenderMode === "fast_preview"),
+                selected_indices: chosenIndices
+            })
+        });
+        const data = await res.json();
+        if (data.status === "ok") {
+            const count = (data.generated || []).length;
+            showToast(`Generated ${count} auto-planned video collages in final_export/VIDEO_COLLAGES/!`, "success");
+        } else {
+            showToast(data.message || "Auto-generation failed", "error");
+        }
+    } catch (e) {
+        showToast("Error generating auto collages: " + e.message, "error");
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = "✨ Generate Selected Plan"; }
+    }
+}
+
 // ---------------- STAGE 3 RETAKE & FILLER REVIEW GATE ----------------
 function showStage3RetakeModal(data) {
     const modal = document.getElementById("stage3-retake-modal");

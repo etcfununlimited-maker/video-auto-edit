@@ -1527,7 +1527,7 @@ async def reset_vlogs_endpoint():
     _wipe_dir_contents(EXPORTS_DIR)
 
     # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, THUMBNAIL_CHOICES)
-    for gen_sub in ["COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL"]:
+    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL"]:
         _wipe_dir_contents(FINAL_EXPORT_DIR / gen_sub)
 
     # 3. Wipe top-level generated export files in final_export/
@@ -1606,6 +1606,7 @@ class VideoCollagePayload(BaseModel):
     style_id: int = 1
     duration: float = 4.0
     is_fast: bool = False
+    selected_indices: Optional[List[int]] = None
 
 @app.get("/api/video-collages/styles")
 async def list_video_collage_styles():
@@ -1651,6 +1652,42 @@ async def generate_video_collage_endpoint(payload: VideoCollagePayload):
         "size_mb": size_mb,
         "style_name": VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"],
     }
+
+@app.post("/api/video-collages/auto-plan")
+async def auto_plan_video_collages_endpoint(payload: VideoCollagePayload):
+    from backend.pipeline.video_collage_engine import plan_auto_video_collages
+    v_paths = [
+        str(RAW_INPUT_DIR / fn) for fn in payload.filenames
+        if (RAW_INPUT_DIR / fn).exists() and (RAW_INPUT_DIR / fn).suffix.lower() in SUPPORTED_VIDEO_EXTS
+    ]
+    if not v_paths:
+        v_paths = [
+            str(p) for p in sorted(RAW_INPUT_DIR.iterdir())
+            if p.is_file() and p.suffix.lower() in SUPPORTED_VIDEO_EXTS
+        ]
+    plan_info = await asyncio.to_thread(plan_auto_video_collages, v_paths, float(payload.duration or 4.0))
+    return {"status": "ok", **plan_info}
+
+@app.post("/api/video-collages/auto-generate")
+async def auto_generate_video_collages_endpoint(payload: VideoCollagePayload):
+    from backend.pipeline.video_collage_engine import render_auto_video_collages
+    v_paths = [
+        str(RAW_INPUT_DIR / fn) for fn in payload.filenames
+        if (RAW_INPUT_DIR / fn).exists() and (RAW_INPUT_DIR / fn).suffix.lower() in SUPPORTED_VIDEO_EXTS
+    ]
+    if not v_paths:
+        v_paths = [
+            str(p) for p in sorted(RAW_INPUT_DIR.iterdir())
+            if p.is_file() and p.suffix.lower() in SUPPORTED_VIDEO_EXTS
+        ]
+    res = await asyncio.to_thread(
+        render_auto_video_collages,
+        v_paths,
+        float(payload.duration or 4.0),
+        bool(payload.is_fast),
+        payload.selected_indices,
+    )
+    return {"status": "ok", **res}
 
 # ----------------- STAGE 11 DECISION GATE ENDPOINTS -----------------
 

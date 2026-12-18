@@ -523,3 +523,99 @@ def render_video_collage_segment(
             r.close()
 
     return str(output_path)
+
+
+def plan_auto_video_collages(video_paths: list[str], collage_duration: float = 4.0) -> dict:
+    """
+    Dynamically analyzes the entire vlog duration across all video clips and creates a
+    balanced video collage plan (cycling through the 20 distinct styles without repeating):
+      - Clips <= 10s are skipped for single-clip collages.
+      - < 2 min total: up to 1 collage
+      - 2 - 10 min total: ~1 collage every 90-120s (2-6 collages)
+      - 10 - 45 min total: ~1 collage every 2 min (10-20 collages, e.g. ~15 for a 30-min vlog)
+      - > 45 min total: capped at 20 collages (all 20 styles used once)
+    """
+    eligible = []
+    total_dur = 0.0
+    for vp in video_paths:
+        p = Path(vp)
+        if not p.exists():
+            continue
+        cap = cv2.VideoCapture(str(p))
+        if not cap.isOpened():
+            continue
+        c_fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        c_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        cap.release()
+        dur = (c_frames / c_fps) if (c_fps > 1.0 and c_frames > 0) else 0.0
+        total_dur += dur
+        if dur > 10.0:
+            eligible.append({"path": str(p), "name": p.name, "duration": round(dur, 2)})
+
+    if total_dur < 120:
+        target_count = 1 if eligible else 0
+    elif total_dur <= 600:
+        target_count = max(2, min(6, int(round(total_dur / 100.0))))
+    elif total_dur <= 2700:
+        target_count = max(6, min(20, int(round(total_dur / 120.0))))
+    else:
+        target_count = 20
+
+    if not eligible:
+        return {"total_duration_sec": round(total_dur, 1), "target_count": 0, "eligible_clips": 0, "plan": []}
+
+    plan = []
+    for i in range(target_count):
+        # Spread evenly across eligible >10s clips
+        clip_idx = int((i * len(eligible)) / max(1, target_count)) if len(eligible) >= target_count else (i % len(eligible))
+        chosen_clip = eligible[clip_idx]
+        style_id = (i % 20) + 1
+        plan.append({
+            "index": i + 1,
+            "clip_name": chosen_clip["name"],
+            "clip_path": chosen_clip["path"],
+            "clip_duration": chosen_clip["duration"],
+            "style_id": style_id,
+            "style_name": VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"],
+            "duration": float(collage_duration),
+        })
+
+    return {
+        "total_duration_sec": round(total_dur, 1),
+        "total_duration_min": round(total_dur / 60.0, 2),
+        "target_count": len(plan),
+        "eligible_clips": len(eligible),
+        "plan": plan,
+    }
+
+
+def render_auto_video_collages(video_paths: list[str], collage_duration: float = 4.0, is_fast: bool = False, selected_indices: list[int] = None) -> dict:
+    """Executes plan_auto_video_collages() and writes selected outputs to final_export/VIDEO_COLLAGES/."""
+    plan_info = plan_auto_video_collages(video_paths, collage_duration=collage_duration)
+    out_dir = FINAL_EXPORT_DIR / "VIDEO_COLLAGES"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Clean stale previous-vlog video collages
+    for old in out_dir.glob("AUTO_VCOLLAGE_*.mp4"):
+        try:
+            old.unlink()
+        except Exception:
+            pass
+
+    allowed = set(selected_indices) if selected_indices else None
+    outputs = []
+    for item in plan_info["plan"]:
+        if allowed is not None and item["index"] not in allowed:
+            continue
+        style_slug = item["style_name"].replace(" ", "_").replace("/", "_")
+        out_name = f"AUTO_VCOLLAGE_{item['index']:02d}_S{item['style_id']:02d}_{style_slug}.mp4"
+        out_path = str(out_dir / out_name)
+        render_video_collage_segment(
+            [item["clip_path"]],
+            output_path=out_path,
+            duration=item["duration"],
+            style_id=item["style_id"],
+            is_fast=is_fast,
+        )
+        outputs.append({"filename": out_name, "path": out_path, "style_name": item["style_name"], "clip_name": item["clip_name"]})
+
+    return {**plan_info, "generated": outputs}
