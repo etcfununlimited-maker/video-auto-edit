@@ -122,13 +122,15 @@ def get_whisper_model(model_size: str = "large-v3-turbo"):
                     actual_size,
                     device="cpu",
                     compute_type="int8",
+                    cpu_threads=8,
                     local_files_only=True
                 )
             except Exception:
                 _WHISPER_MODELS[actual_size] = WhisperModel(
                     actual_size,
                     device="cpu",
-                    compute_type="int8"
+                    compute_type="int8",
+                    cpu_threads=8
                 )
         except Exception as e:
             print(f"Faster-whisper init error for {actual_size}: {e}")
@@ -316,7 +318,7 @@ def transcribe_video(
             audio_norm = audio_data.astype(np.float32) / 32768.0
 
             transcribe_kwargs = {
-                "beam_size": 5,
+                "beam_size": 1,
                 "word_timestamps": True,
                 "vad_filter": True,
                 "vad_parameters": dict(min_silence_duration_ms=400),

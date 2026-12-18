@@ -1131,6 +1131,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     aspect_ratio=eff_aspect_xml,
                     title_text=title_text_xml,
                     music_track_name=music_track_name_xml,
+                    video_collage_count=int(current_project.get("selected_video_collage_count", 0) or 0),
                     progress_callback=xml_progress_cb
                 )
             )
@@ -2853,7 +2854,8 @@ async def export_editor_xml_endpoint(payload: Optional[ExportXmlPayload] = None)
             title_text=title,
             music_track_name=music,
             ducking_depth_pct=ducking,
-            ensure_min_clips=10
+            ensure_min_clips=10,
+            video_collage_count=int(current_project.get("selected_video_collage_count", 0) or 0)
         )
     )
     

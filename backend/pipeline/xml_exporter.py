@@ -799,6 +799,145 @@ def render_hormuzi_overlay_mov(
     return str(output_path) if Path(output_path).exists() else ""
 
 
+def pre_render_xml_video_collages(
+    v1_clips: list[dict],
+    video_collage_count: int = 0,
+    collage_duration: float = 4.0,
+    width: int = 1920,
+    height: int = 1080,
+    fps: int = 30,
+    force_rerender: bool = True,
+    progress_callback = None,
+) -> list[dict]:
+    """
+    Permanently integrates the Stage 0 user-selected video collages into Track V1.
+    For each selected >10s video clip (evenly spaced across the vlog, cycling through the
+    20 distinct vlogger-centered styles), renders a 1080p MP4 into final_export/VIDEO_COLLAGES/
+    and places it cleanly at the head of that clip (0..4.0s) while keeping the remainder
+    of the original clip right after it (preserving audio & sync).
+    """
+    count = max(0, min(20, int(video_collage_count or 0)))
+    if count <= 0:
+        return v1_clips
+
+    from backend.pipeline.video_collage_engine import (
+        VIDEO_COLLAGE_STYLES_CATALOG,
+        render_video_collage_segment,
+    )
+
+    out_dir = FINAL_EXPORT_DIR / "VIDEO_COLLAGES"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if force_rerender:
+        for old_vc in out_dir.glob("AUTO_VCOLLAGE_*.mp4"):
+            try:
+                old_vc.unlink()
+            except Exception:
+                pass
+
+    # Collect eligible >10s non-photo, non-collage video clips in chronological order
+    eligible_indices = []
+    for i, c in enumerate(v1_clips):
+        if c.get("is_photo") or c.get("is_collage") or c.get("is_video_collage"):
+            continue
+        p = Path(c.get("path", ""))
+        if not p.exists():
+            continue
+        dur = float(c.get("duration", 0.0) or 0.0)
+        if dur > 10.0:
+            eligible_indices.append(i)
+
+    if not eligible_indices:
+        return v1_clips
+
+    target_n = min(count, len(eligible_indices))
+    chosen_map: dict[int, tuple[int, int, str]] = {}
+    for k in range(target_n):
+        pos = int((k * len(eligible_indices)) / max(1, target_n))
+        clip_idx = eligible_indices[pos]
+        style_id = (k % 20) + 1
+        style_name = VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"]
+        chosen_map[clip_idx] = (k + 1, style_id, style_name)
+
+    updated = []
+    done = 0
+    for i, c in enumerate(v1_clips):
+        if i not in chosen_map:
+            updated.append(c)
+            continue
+
+        order_idx, style_id, style_name = chosen_map[i]
+        style_slug = style_name.replace(" ", "_").replace("/", "_")
+        out_name = f"AUTO_VCOLLAGE_{order_idx:02d}_S{style_id:02d}_{style_slug}.mp4"
+        out_path = out_dir / out_name
+
+        if progress_callback:
+            try:
+                progress_callback(f"Rendering video collage {done+1}/{target_n}: {out_name}", done, target_n)
+            except Exception:
+                pass
+
+        try:
+            if force_rerender or not out_path.exists() or out_path.stat().st_size == 0:
+                render_video_collage_segment(
+                    [c["path"]],
+                    output_path=str(out_path),
+                    duration=float(collage_duration),
+                    style_id=style_id,
+                    is_fast=True,
+                )
+        except Exception as e:
+            print(f"[VideoCollage] Skipped {out_name} for {Path(c.get('path','')).name}: {e}")
+            updated.append(c)
+            continue
+
+        done += 1
+        if out_path.exists() and out_path.stat().st_size > 0:
+            vc_item = {
+                "id": f"vc_{order_idx:02d}",
+                "path": str(out_path),
+                "name": out_name,
+                "track": "V1",
+                "in_point": 0.0,
+                "out_point": float(collage_duration),
+                "duration": float(collage_duration),
+                "volume": c.get("volume", 100),
+                "noise_suppression": c.get("noise_suppression", 75),
+                "muted": c.get("muted", False),
+                "is_video_collage": True,
+                "source_clip": Path(c.get("path", "")).name,
+                "style_id": style_id,
+                "style_name": style_name,
+            }
+            updated.append(vc_item)
+
+            rem = dict(c)
+            orig_dur = float(rem.get("duration", 0.0) or 0.0)
+            if rem.get("keep_segments"):
+                trimmed_ks = []
+                for s_t, e_t in rem["keep_segments"]:
+                    s_f, e_f = float(s_t), float(e_t)
+                    if e_f <= float(collage_duration) + 0.1:
+                        continue
+                    trimmed_ks.append((max(s_f, float(collage_duration)), e_f))
+                rem["keep_segments"] = trimmed_ks
+                if trimmed_ks:
+                    updated.append(rem)
+            elif orig_dur > float(collage_duration) + 0.25:
+                rem["in_point"] = float(collage_duration)
+                rem["out_point"] = orig_dur
+                rem["duration"] = round(orig_dur - float(collage_duration), 3)
+                updated.append(rem)
+        else:
+            updated.append(c)
+
+    if progress_callback:
+        try:
+            progress_callback(f"Rendered {done}/{target_n} video collages", done, target_n)
+        except Exception:
+            pass
+    return updated
+
+
 def export_premiere_fcp_xml(
     clips: list[dict],
     output_xml_path: str = None,
@@ -811,6 +950,7 @@ def export_premiere_fcp_xml(
     ensure_min_clips: int = 10,
     force_rerender_collages: bool = True,
     force_rerender_vertical: bool = False,
+    video_collage_count: int = 0,
     progress_callback = None
 ) -> str:
     """
@@ -948,11 +1088,24 @@ def export_premiere_fcp_xml(
     # Replaces raw vertical videos on Track V1 with 1080p widescreen composites (zero black bars!)
     v1_clips = pre_render_xml_vertical_ambient(v1_clips, width=width, height=height, fps=fps, force_rerender=force_rerender_vertical, progress_callback=progress_callback)
 
+    # Pre-render user-selected Stage 0 vlogger-centered video collages (clips >10s, cycling 20 styles)
+    # Placed at the head (0..4.0s) of evenly spaced clips while preserving remainder & A1 audio sync
+    v1_clips = pre_render_xml_video_collages(
+        v1_clips,
+        video_collage_count=video_collage_count,
+        collage_duration=4.0,
+        width=width,
+        height=height,
+        fps=fps,
+        force_rerender=force_rerender_collages,
+        progress_callback=progress_callback,
+    )
+
     # Expand approved keep_segments (fillers, >1s silences, & approved retakes already trimmed!)
     expanded_v1 = []
     for c in v1_clips:
         keep_segs = c.get("keep_segments")
-        if keep_segs and not c.get("is_photo") and not c.get("is_collage"):
+        if keep_segs and not c.get("is_photo") and not c.get("is_collage") and not c.get("is_video_collage"):
             for seg_s, seg_e in keep_segs:
                 seg_dur = round(float(seg_e) - float(seg_s), 3)
                 if seg_dur < 0.1:
@@ -1144,6 +1297,26 @@ def export_premiere_fcp_xml(
         # Sourcetrack on V1
         st = ET.SubElement(clipitem, "sourcetrack")
         ET.SubElement(st, "mediatype").text = "video"
+
+        # Auto Fit-to-Frame Basic Motion scale for clips whose native resolution != sequence resolution
+        clip_w = float(meta.get("width", width) or width)
+        clip_h = float(meta.get("height", height) or height)
+        if clip_w > 0 and clip_h > 0:
+            fit_scale_pct = round(min(float(width) / clip_w, float(height) / clip_h) * 100.0, 2)
+            if abs(fit_scale_pct - 100.0) > 0.1:
+                flt = ET.SubElement(clipitem, "filter")
+                eff = ET.SubElement(flt, "effect")
+                ET.SubElement(eff, "name").text = "Basic Motion"
+                ET.SubElement(eff, "effectid").text = "basic"
+                ET.SubElement(eff, "effectcategory").text = "motion"
+                ET.SubElement(eff, "effecttype").text = "motion"
+                ET.SubElement(eff, "mediatype").text = "video"
+                param_s = ET.SubElement(eff, "parameter")
+                ET.SubElement(param_s, "parameterid").text = "scale"
+                ET.SubElement(param_s, "name").text = "Scale"
+                ET.SubElement(param_s, "valuemin").text = "0"
+                ET.SubElement(param_s, "valuemax").text = "1000"
+                ET.SubElement(param_s, "value").text = f"{fit_scale_pct:.2f}"
 
         # Links (Video clip linked to Voice Audio clip - Videos only)
         l_v = ET.SubElement(clipitem, "link")
