@@ -883,7 +883,7 @@ def pre_render_xml_video_collages(
                     output_path=str(out_path),
                     duration=float(collage_duration),
                     style_id=style_id,
-                    is_fast=True,
+                    is_fast=False,
                 )
         except Exception as e:
             print(f"[VideoCollage] Skipped {out_name} for {Path(c.get('path','')).name}: {e}")
