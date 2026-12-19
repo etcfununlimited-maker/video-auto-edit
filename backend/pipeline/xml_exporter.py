@@ -540,7 +540,7 @@ def pre_render_xml_vertical_ambient(
             FFMPEG_PATH, "-y",
             "-i", str(src_p),
             "-filter_complex", vf,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+            "-c:v", "libx264", "-preset", "superfast", "-crf", "19",
             "-c:a", "copy",
             str(dst_p)
         ]
@@ -551,7 +551,7 @@ def pre_render_xml_vertical_ambient(
                     FFMPEG_PATH, "-y",
                     "-i", str(src_p),
                     "-filter_complex", vf,
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                    "-c:v", "libx264", "-preset", "superfast", "-crf", "19",
                     "-c:a", "aac", "-b:a", "320k",
                     str(dst_p)
                 ]
@@ -717,8 +717,8 @@ def render_hormuzi_overlay_mov(
         except Exception as e:
             print(f"[render_hormuzi_overlay_mov] Single-pass error: {e}")
     else:
-        # Multi-chunk parallel render for maximum speed (chunk size ~450s)
-        chunk_sec = 450.0
+        # Multi-chunk parallel render for maximum speed (chunk size ~120s across 6 workers)
+        chunk_sec = 120.0
         n_chunks = max(2, math.ceil(mov_dur / chunk_sec))
         chunk_defs = []
 
@@ -858,8 +858,61 @@ def pre_render_xml_video_collages(
         style_name = VIDEO_COLLAGE_STYLES_CATALOG[style_id]["name"]
         chosen_map[clip_idx] = (k + 1, style_id, style_name)
 
-    updated = []
+    # Parallelize 1080p video collage rendering (max_workers=4 keeps 8-thread CPU saturated ~3x faster)
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    vc_jobs = []
+    for i, c in enumerate(v1_clips):
+        if i not in chosen_map:
+            continue
+        order_idx, style_id, style_name = chosen_map[i]
+        style_slug = style_name.replace(" ", "_").replace("/", "_")
+        out_name = f"AUTO_VCOLLAGE_{order_idx:02d}_S{style_id:02d}_{style_slug}.mp4"
+        out_path = out_dir / out_name
+        vc_jobs.append((i, c, order_idx, style_id, style_name, out_name, out_path))
+
+    vc_lock = threading.Lock()
     done = 0
+
+    def _render_vc_worker(job):
+        nonlocal done
+        i, c, order_idx, style_id, style_name, out_name, out_path = job
+        try:
+            if force_rerender or not out_path.exists() or out_path.stat().st_size == 0:
+                render_video_collage_segment(
+                    [c["path"]],
+                    output_path=str(out_path),
+                    duration=float(collage_duration),
+                    style_id=style_id,
+                    is_fast=False,
+                )
+            ok = out_path.exists() and out_path.stat().st_size > 0
+        except Exception as e:
+            print(f"[VideoCollage] Skipped {out_name} for {Path(c.get('path','')).name}: {e}")
+            ok = False
+        with vc_lock:
+            done += 1
+            cur_d = done
+        if progress_callback:
+            try:
+                progress_callback(step=2, current=cur_d, total=target_n, item_name=out_name, label="Video Collage")
+            except Exception:
+                pass
+        return (i, ok)
+
+    if progress_callback and target_n > 0:
+        try:
+            progress_callback(step=2, current=0, total=target_n, item_name=vc_jobs[0][5] if vc_jobs else "", label="Video Collage")
+        except Exception:
+            pass
+
+    results_by_idx: dict[int, bool] = {}
+    with ThreadPoolExecutor(max_workers=min(4, max(1, len(vc_jobs)))) as pool:
+        for i_res, ok_res in pool.map(_render_vc_worker, vc_jobs):
+            results_by_idx[i_res] = ok_res
+
+    updated = []
     for i, c in enumerate(v1_clips):
         if i not in chosen_map:
             updated.append(c)
@@ -870,28 +923,7 @@ def pre_render_xml_video_collages(
         out_name = f"AUTO_VCOLLAGE_{order_idx:02d}_S{style_id:02d}_{style_slug}.mp4"
         out_path = out_dir / out_name
 
-        if progress_callback:
-            try:
-                progress_callback(f"Rendering video collage {done+1}/{target_n}: {out_name}", done, target_n)
-            except Exception:
-                pass
-
-        try:
-            if force_rerender or not out_path.exists() or out_path.stat().st_size == 0:
-                render_video_collage_segment(
-                    [c["path"]],
-                    output_path=str(out_path),
-                    duration=float(collage_duration),
-                    style_id=style_id,
-                    is_fast=False,
-                )
-        except Exception as e:
-            print(f"[VideoCollage] Skipped {out_name} for {Path(c.get('path','')).name}: {e}")
-            updated.append(c)
-            continue
-
-        done += 1
-        if out_path.exists() and out_path.stat().st_size > 0:
+        if results_by_idx.get(i) and out_path.exists() and out_path.stat().st_size > 0:
             vc_item = {
                 "id": f"vc_{order_idx:02d}",
                 "path": str(out_path),
@@ -930,11 +962,6 @@ def pre_render_xml_video_collages(
         else:
             updated.append(c)
 
-    if progress_callback:
-        try:
-            progress_callback(f"Rendered {done}/{target_n} video collages", done, target_n)
-        except Exception:
-            pass
     return updated
 
 
@@ -951,6 +978,7 @@ def export_premiere_fcp_xml(
     force_rerender_collages: bool = True,
     force_rerender_vertical: bool = False,
     video_collage_count: int = 0,
+    render_caption_mov: bool = True,
     progress_callback = None
 ) -> str:
     """
@@ -1407,7 +1435,7 @@ def export_premiere_fcp_xml(
     ET.SubElement(track_v3, "enabled").text = "TRUE"
     ET.SubElement(track_v3, "locked").text = "FALSE"
 
-    hormuzi_mov_path = render_hormuzi_overlay_mov(v1_clips, width=width, height=height, fps=fps)
+    hormuzi_mov_path = render_hormuzi_overlay_mov(v1_clips, width=width, height=height, fps=fps) if render_caption_mov else ""
     if hormuzi_mov_path and Path(hormuzi_mov_path).exists():
         meta_mov = probe_media(hormuzi_mov_path)
         mov_actual_dur = float(meta_mov.get("duration", 0.0))

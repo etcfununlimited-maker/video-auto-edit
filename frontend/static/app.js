@@ -3311,12 +3311,14 @@ async function submitStage11Decision(action) {
     }
 
     try {
+        const renderCaptionMov = document.getElementById("s11-render-caption-mov")?.checked ?? true;
         const res = await fetch("/api/pipeline/stage11-decision", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 action: action,
-                clips: clipsPayload
+                clips: clipsPayload,
+                render_caption_mov: renderCaptionMov
             })
         });
         const result = await res.json();

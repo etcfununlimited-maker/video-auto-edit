@@ -1176,6 +1176,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     title_text=title_text_xml,
                     music_track_name=music_track_name_xml,
                     video_collage_count=int(current_project.get("selected_video_collage_count", 0) or 0),
+                    render_caption_mov=bool(current_project.get("render_caption_mov", True)),
                     progress_callback=xml_progress_cb
                 )
             )
@@ -1910,6 +1911,7 @@ class Stage11DecisionPayload(BaseModel):
     clips: Optional[List[dict]] = None
     title_text: Optional[str] = None
     music_track: Optional[str] = None
+    render_caption_mov: bool = True
 
 @app.post("/api/pipeline/stage11-decision")
 @app.post("/api/project/stage11-decision")
@@ -1924,6 +1926,7 @@ async def stage11_decision_endpoint(payload: Stage11DecisionPayload):
         return {"status": "error", "message": "Pipeline is not currently paused at Stage 11"}
     
     stage11_decision = payload.action.strip().lower()
+    current_project["render_caption_mov"] = bool(payload.render_caption_mov)
     if payload.clips:
         current_project["timeline_clips"] = payload.clips
     if payload.title_text:
