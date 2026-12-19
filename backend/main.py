@@ -734,6 +734,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
 
             per_clip_raw_cuts = {}
             per_clip_durations = {}
+            per_clip_word_counts = {}
             all_retake_items = []
             all_filler_sil_items = []
             total_fillers_cnt = 0
@@ -837,6 +838,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     all_retake_items.append(r_entry)
                     clip_retakes.append(r_entry)
 
+                per_clip_word_counts[vf_name] = len(tr_words_g3)
                 per_clip_raw_cuts[vf_name] = {
                     "filler_silence": filler_sil_cuts,
                     "retakes": clip_retakes,
@@ -851,6 +853,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             current_project["preserved_scenic_silences"] = all_preserved_scenic
             current_project["retakes"] = all_retake_items
             current_project["surviving_words"] = all_surviving_words
+            current_project["per_clip_word_counts"] = per_clip_word_counts
 
             total_saved_g3 = round(sum(float(c.get("duration", 0.0)) for c in all_cuts_flat), 1)
             approved_retake_ids = {r["id"] for r in all_retake_items}
@@ -1146,6 +1149,11 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 keep_segs_map = current_project.get("per_clip_keep_segments") or {}
                 if not is_img and Path(f_path).name in keep_segs_map:
                     xml_clip_obj["keep_segments"] = keep_segs_map[Path(f_path).name]
+                word_counts_map = current_project.get("per_clip_word_counts") or {}
+                if not is_img and Path(f_path).name in word_counts_map:
+                    xml_clip_obj["word_count"] = word_counts_map[Path(f_path).name]
+                    if xml_clip_obj["word_count"] == 0:
+                        xml_clip_obj["muted"] = True
                 xml_clips.append(xml_clip_obj)
 
             eff_aspect_xml = "9:16" if settings.get("aspect_ratio") == "9:16" else "16:9"

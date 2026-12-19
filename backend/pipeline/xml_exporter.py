@@ -1246,7 +1246,9 @@ def export_premiere_fcp_xml(
         file_id = f"file-{idx+1}"
         master_id = f"masterclip-{idx+1}"
 
-        is_muted = bool(c.get("muted", False))
+        is_vcollage = bool(c.get("is_video_collage", False)) or ("AUTO_VCOLLAGE_" in p_obj.name)
+        has_zero_speech = (c.get("word_count") is not None and int(c.get("word_count", 0)) == 0)
+        is_muted = bool(c.get("muted", False)) or is_vcollage or has_zero_speech
         vol_pct = float(c.get("volume", 100))
         denoise_pct = float(c.get("noise_suppression", 75))
         has_a1_link = (not is_photo and not bool(c.get("is_collage", False)))
@@ -1256,7 +1258,6 @@ def export_premiere_fcp_xml(
         else:
             a1_idx = None
 
-        is_vcollage = bool(c.get("is_video_collage", False)) or ("AUTO_VCOLLAGE_" in p_obj.name)
         is_trimmed_edit = (not is_photo and not bool(c.get("is_collage", False)) and not is_vcollage) and ((in_frame > 0) or (out_frame < file_frames - 1))
         label_name = "Mango" if is_vcollage else ("Rose" if is_trimmed_edit else None)
 
