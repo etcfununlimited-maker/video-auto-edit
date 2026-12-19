@@ -196,6 +196,12 @@ function handleProgressUpdate(data) {
         return;
     }
 
+    if (data.type === "lower_thirds_review") {
+        showLowerThirdsModal(data);
+        showToast("Location Lower-Thirds detected! Edit words if needed & approve to continue.", "info");
+        return;
+    }
+
     if (data.type === "stage11_pause_decision") {
         console.log("Stage 11 complete: Paused for export decision", data);
         showStage11DecisionModal(data);
@@ -3165,6 +3171,80 @@ async function submitStage3Decision() {
     } catch (err) {
         console.error("Stage 3 decision error:", err);
         showToast("Failed to submit Stage 3 approval: " + err.message, "error");
+    }
+}
+
+// ---------------- LOCATION LOWER-THIRDS APPROVAL GATE ----------------
+let _ltCurrentItems = [];
+
+function _renderLowerThirdsList() {
+    const listEl = document.getElementById("lt-items-list");
+    if (!listEl) return;
+    if (!_ltCurrentItems.length) {
+        listEl.innerHTML = `<div style="padding: 14px; background: rgba(15,23,42,0.65); border-radius: 8px; color: #94a3b8; font-size: 12.5px; text-align: center;">No locations detected yet. Click "+ Add Location" to insert one manually.</div>`;
+        return;
+    }
+    listEl.innerHTML = _ltCurrentItems.map((it, idx) => `
+        <div class="lt-row" data-idx="${idx}" style="background: rgba(30, 41, 59, 0.78); border: 1px solid rgba(245, 158, 11, 0.38); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <input type="checkbox" class="lt-enabled" ${it.enabled !== false ? "checked" : ""} style="width: 15px; height: 15px; accent-color: #f59e0b;">
+                <span style="font-size: 11.5px; color: #fbbf24; font-weight: 700;">@${Number(it.start_sec || 0).toFixed(1)}s</span>
+                <input type="number" step="0.5" min="0" class="lt-start" value="${Number(it.start_sec || 0).toFixed(1)}" style="width: 72px; background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 5px; padding: 3px 6px; font-size: 12px;" title="Start time (sec)">
+                <input type="text" class="lt-subtitle" value="${(it.subtitle || "LOCATION").replace(/"/g, "&quot;")}" placeholder="Subtitle (e.g. ARRIVED AT / ON THE WAY TO)" style="flex: 1; background: #0f172a; border: 1px solid #334155; color: #fbbf24; border-radius: 5px; padding: 4px 8px; font-size: 12px; font-weight: 700;">
+                <input type="text" class="lt-title" value="${(it.title || "").replace(/"/g, "&quot;")}" placeholder="Main Location Title" style="flex: 1.4; background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 5px; padding: 4px 8px; font-size: 12.5px; font-weight: 700;">
+            </div>
+            ${it.spoken_context ? `<div style="font-size: 11.5px; color: #94a3b8; padding-left: 25px;">Spoken: "${it.spoken_context}"</div>` : ""}
+        </div>
+    `).join("");
+}
+
+function showLowerThirdsModal(data) {
+    const modal = document.getElementById("lower-thirds-modal");
+    if (!modal) return;
+    _ltCurrentItems = (data && Array.isArray(data.items)) ? data.items.map(x => ({ ...x })) : [];
+    _renderLowerThirdsList();
+    modal.style.display = "flex";
+}
+
+function addCustomLowerThirdRow() {
+    _ltCurrentItems.push({
+        id: `lt_custom_${Date.now()}`,
+        start_sec: 0.0,
+        duration: 4.5,
+        subtitle: "ARRIVED AT",
+        title: "NEW LOCATION",
+        spoken_context: "Added manually",
+        enabled: true,
+    });
+    _renderLowerThirdsList();
+}
+
+async function submitLowerThirdsDecision() {
+    const modal = document.getElementById("lower-thirds-modal");
+    const rows = Array.from(document.querySelectorAll("#lt-items-list .lt-row"));
+    const items = rows.map((row, idx) => {
+        const orig = _ltCurrentItems[idx] || {};
+        return {
+            ...orig,
+            enabled: row.querySelector(".lt-enabled")?.checked ?? true,
+            start_sec: parseFloat(row.querySelector(".lt-start")?.value || "0") || 0,
+            subtitle: (row.querySelector(".lt-subtitle")?.value || "").trim(),
+            title: (row.querySelector(".lt-title")?.value || "").trim(),
+            duration: orig.duration || 4.5,
+        };
+    });
+    if (modal) modal.style.display = "none";
+    const activeCnt = items.filter(x => x.enabled && x.title).length;
+    showToast(`Approved ${activeCnt} animated location lower-thirds — continuing pipeline...`, "info");
+    try {
+        await fetch("/api/pipeline/lower-thirds-decision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items })
+        });
+    } catch (err) {
+        console.error("Lower thirds decision error:", err);
+        showToast("Failed to submit lower-thirds decision: " + err.message, "error");
     }
 }
 

@@ -1594,6 +1594,32 @@
         </div>
     </div>
 
+    <!-- Stage 8B Animated Location Lower-Thirds Approval Modal -->
+    <div class="completion-modal-backdrop" id="lower-thirds-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 760px; text-align: left;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, transparent 70%);"></div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #d97706); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px;">📍</div>
+                    <div>
+                        <h2 class="completion-title" style="margin: 0; font-size: 18px;">LOCATION LOWER-THIRDS REVIEW</h2>
+                        <p style="margin: 2px 0 0 0; font-size: 12.5px; color: #94a3b8;">Edit any misheard place names (e.g. Forbesganj, Siliguri) or add custom animated lower thirds before continuing.</p>
+                    </div>
+                </div>
+                <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px; white-space: nowrap;" onclick="addCustomLowerThirdRow()">+ Add Location</button>
+            </div>
+
+            <div id="lt-items-list" style="max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 14px 0 18px 0; padding-right: 4px;">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                <button class="btn btn-success" id="btn-lt-approve" style="padding: 10px 22px; font-size: 14px; font-weight: 700; background: #10b981; border-color: #10b981;" onclick="submitLowerThirdsDecision()">
+                    ✅ Approve Lower Thirds &amp; Continue
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Stage 11 Export Decision Gate Modal (Premiere Pro XML+SRT vs Stage 12 Master Render) -->
     <div class="completion-modal-backdrop" id="stage11-decision-modal" style="display: none; z-index: 99999;">
         <div class="completion-modal-card" style="max-width: 720px;">

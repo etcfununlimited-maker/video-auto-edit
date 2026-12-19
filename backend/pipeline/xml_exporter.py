@@ -979,6 +979,7 @@ def export_premiere_fcp_xml(
     force_rerender_vertical: bool = False,
     video_collage_count: int = 0,
     render_caption_mov: bool = True,
+    lower_thirds: list[dict] = None,
     progress_callback = None
 ) -> str:
     """
@@ -1493,10 +1494,93 @@ def export_premiere_fcp_xml(
         st_v3 = ET.SubElement(clipitem_v3, "sourcetrack")
         ET.SubElement(st_v3, "mediatype").text = "video"
 
-    # --- TRACK 4 (V4 Free Master Track for Premiere Pro User B-Roll / Trims) ---
+    # --- TRACK 4 (V4 Animated Location Lower Thirds — or Free Track if none) ---
     track_v4 = ET.SubElement(video, "track")
     ET.SubElement(track_v4, "enabled").text = "TRUE"
     ET.SubElement(track_v4, "locked").text = "FALSE"
+
+    active_lts = [lt for lt in (lower_thirds or []) if lt.get("enabled", True) and str(lt.get("title", "")).strip()]
+    if active_lts:
+        from backend.pipeline.lower_thirds import render_animated_lower_third_mov
+        from concurrent.futures import ThreadPoolExecutor
+
+        lt_dir = FINAL_EXPORT_DIR / "LOWER_THIRDS"
+        lt_dir.mkdir(parents=True, exist_ok=True)
+        for old_lt in lt_dir.glob("LT_*.mov"):
+            try:
+                old_lt.unlink()
+            except Exception:
+                pass
+
+        lt_jobs = []
+        for idx_lt, lt in enumerate(active_lts, 1):
+            lt_dur = max(1.5, min(12.0, float(lt.get("duration", 4.5) or 4.5)))
+            lt_out = lt_dir / f"LT_{idx_lt:02d}.mov"
+            lt_jobs.append((idx_lt, lt, lt_dur, lt_out))
+
+        def _lt_worker(job):
+            idx_lt, lt, lt_dur, lt_out = job
+            render_animated_lower_third_mov(
+                title=str(lt.get("title", "")).strip(),
+                subtitle=str(lt.get("subtitle", "LOCATION")).strip(),
+                output_path=str(lt_out),
+                duration=lt_dur,
+                width=width,
+                height=height,
+                fps=fps,
+            )
+            return (idx_lt, lt, lt_dur, lt_out)
+
+        with ThreadPoolExecutor(max_workers=min(4, len(lt_jobs))) as lt_pool:
+            rendered_lts = list(lt_pool.map(_lt_worker, lt_jobs))
+
+        for idx_lt, lt, lt_dur, lt_out in rendered_lts:
+            if not lt_out.exists() or lt_out.stat().st_size == 0:
+                continue
+            st_sec = max(0.0, float(lt.get("start_sec", 0.0) or 0.0))
+            st_f = int(round(st_sec * fps))
+            dur_f = max(1, int(round(lt_dur * fps)))
+            en_f = min(total_frames, st_f + dur_f) if total_frames > st_f else (st_f + dur_f)
+            actual_f = max(1, en_f - st_f)
+
+            ci_lt = ET.SubElement(track_v4, "clipitem", id=f"clipitem-v4-lt-{idx_lt}")
+            ET.SubElement(ci_lt, "masterclipid").text = f"masterclip-lt-{idx_lt}"
+            ET.SubElement(ci_lt, "name").text = f"LowerThird: {str(lt.get('title', '')).strip()}"
+            ET.SubElement(ci_lt, "enabled").text = "TRUE"
+            ET.SubElement(ci_lt, "duration").text = str(actual_f)
+            r_lt = ET.SubElement(ci_lt, "rate")
+            ET.SubElement(r_lt, "timebase").text = str(fps)
+            ET.SubElement(r_lt, "ntsc").text = "FALSE"
+            ET.SubElement(ci_lt, "start").text = str(st_f)
+            ET.SubElement(ci_lt, "end").text = str(st_f + actual_f)
+            ET.SubElement(ci_lt, "in").text = "0"
+            ET.SubElement(ci_lt, "out").text = str(actual_f)
+            ET.SubElement(ci_lt, "alphatype").text = "straight"
+            comp_lt = ET.SubElement(ci_lt, "compositecharacteristic")
+            ET.SubElement(comp_lt, "composite").text = "normal"
+
+            f_lt = ET.SubElement(ci_lt, "file", id=f"file-lt-{idx_lt}")
+            ET.SubElement(f_lt, "name").text = lt_out.name
+            ET.SubElement(f_lt, "pathurl").text = to_pathurl(str(lt_out))
+            fr_lt = ET.SubElement(f_lt, "rate")
+            ET.SubElement(fr_lt, "timebase").text = str(fps)
+            ET.SubElement(fr_lt, "ntsc").text = "FALSE"
+            ET.SubElement(f_lt, "duration").text = str(actual_f)
+            fm_lt = ET.SubElement(f_lt, "media")
+            fv_lt = ET.SubElement(fm_lt, "video")
+            fsc_lt = ET.SubElement(fv_lt, "samplecharacteristics")
+            fscr_lt = ET.SubElement(fsc_lt, "rate")
+            ET.SubElement(fscr_lt, "timebase").text = str(fps)
+            ET.SubElement(fscr_lt, "ntsc").text = "FALSE"
+            ET.SubElement(fsc_lt, "width").text = str(width)
+            ET.SubElement(fsc_lt, "height").text = str(height)
+            ET.SubElement(fsc_lt, "anamorphic").text = "FALSE"
+            ET.SubElement(fsc_lt, "pixelaspectratio").text = "square"
+            ET.SubElement(fsc_lt, "fielddominance").text = "none"
+            ET.SubElement(fsc_lt, "colordepth").text = "32"
+            ET.SubElement(fv_lt, "alphatype").text = "straight"
+            st_lt = ET.SubElement(ci_lt, "sourcetrack")
+            ET.SubElement(st_lt, "mediatype").text = "video"
 
     # ================= AUDIO TRACKS =================
     audio = ET.SubElement(media, "audio")

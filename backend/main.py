@@ -418,6 +418,12 @@ stage3_decision_payload: Optional[dict] = None
 stage3_decision_event: Optional[asyncio.Event] = None
 stage3_review_data: Optional[dict] = None
 
+# Stage 8 Animated Location Lower-Thirds Review Gate Globals
+lt_paused: bool = False
+lt_decision_payload: Optional[list] = None
+lt_decision_event: Optional[asyncio.Event] = None
+lt_review_data: Optional[dict] = None
+
 # Stage 11 Export Decision Gate Globals
 stage11_paused: bool = False
 stage11_decision: Optional[str] = None
@@ -965,6 +971,38 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             ass_path = None
             await update_grid("grid_captions", "skipped", 100, 0, 0, "Bypassed (Captions Toggled Off)", 4)
 
+        # --- STAGE 8B: Animated Location Lower-Thirds Detection & Approval Gate ---
+        from backend.pipeline.lower_thirds import detect_location_lower_thirds
+        lt_words = current_project.get("surviving_words") or []
+        lt_srt = current_project.get("srt_path") or str(FINAL_EXPORT_DIR / "CAPTIONS.srt")
+        detected_lts = await asyncio.to_thread(detect_location_lower_thirds, lt_words, lt_srt)
+        approved_lts = []
+        if detected_lts and not active_cancellation_requested:
+            global lt_paused, lt_decision_payload, lt_decision_event, lt_review_data
+            lt_paused = True
+            lt_decision_payload = None
+            lt_decision_event = asyncio.Event()
+            lt_review_data = {"items": detected_lts, "count": len(detected_lts)}
+            await update_grid("grid_captions", "in_progress", 96, 0, 0, f"Detected {len(detected_lts)} Location Lower-Thirds — Awaiting approval/edits", 4)
+            await broadcast_progress({
+                "type": "lower_thirds_review",
+                **lt_review_data,
+            })
+            try:
+                await lt_decision_event.wait()
+            except (asyncio.CancelledError, GeneratorExit):
+                lt_paused = False
+                lt_review_data = None
+                raise
+            lt_paused = False
+            lt_review_data = None
+            if active_cancellation_requested:
+                current_project["is_processing"] = False
+                return
+            approved_lts = lt_decision_payload if lt_decision_payload is not None else detected_lts
+            await update_grid("grid_captions", "completed", 100, 0, 0, f"Approved {len([x for x in approved_lts if x.get('enabled', True)])} Location Lower-Thirds", 4)
+        current_project["approved_lower_thirds"] = approved_lts
+
         # --- GRID 9: Background Segmentation & Privacy Matte ---
         if enabled_grids.get("grid_bgremove", True):
             from backend.pipeline.license_plate_blur import clip_has_license_plates
@@ -1177,6 +1215,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     music_track_name=music_track_name_xml,
                     video_collage_count=int(current_project.get("selected_video_collage_count", 0) or 0),
                     render_caption_mov=bool(current_project.get("render_caption_mov", True)),
+                    lower_thirds=current_project.get("approved_lower_thirds") or [],
                     progress_callback=xml_progress_cb
                 )
             )
@@ -1704,6 +1743,29 @@ async def stage3_decision_endpoint(payload: Stage3DecisionPayload):
 @app.get("/api/pipeline/stage3-status")
 async def get_stage3_status():
     return {"paused": stage3_paused, "review_data": stage3_review_data}
+
+class LowerThirdsDecisionPayload(BaseModel):
+    items: List[dict] = []
+
+@app.post("/api/pipeline/lower-thirds-decision")
+async def lower_thirds_decision_endpoint(payload: LowerThirdsDecisionPayload):
+    global lt_paused, lt_decision_payload, lt_decision_event
+    current_project["approved_lower_thirds"] = payload.items
+    if lt_paused and lt_decision_event is not None:
+        lt_decision_payload = payload.items
+        lt_decision_event.set()
+    return {"status": "ok", "count": len([x for x in payload.items if x.get("enabled", True)])}
+
+@app.get("/api/pipeline/lower-thirds-status")
+async def get_lower_thirds_status():
+    return {"paused": lt_paused, "review_data": lt_review_data}
+
+@app.get("/api/pipeline/lower-thirds-analyze-srt")
+async def analyze_srt_lower_thirds():
+    from backend.pipeline.lower_thirds import detect_location_lower_thirds
+    srt_p = str(FINAL_EXPORT_DIR / "CAPTIONS.srt")
+    items = await asyncio.to_thread(detect_location_lower_thirds, None, srt_p)
+    return {"status": "ok", "count": len(items), "items": items}
 
 @app.get("/api/pipeline/stage3-export-excel")
 async def export_stage3_excel():
