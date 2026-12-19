@@ -980,6 +980,7 @@ def export_premiere_fcp_xml(
     video_collage_count: int = 0,
     render_caption_mov: bool = True,
     lower_thirds: list[dict] = None,
+    include_social_cta: bool = True,
     progress_callback = None
 ) -> str:
     """
@@ -1582,6 +1583,94 @@ def export_premiere_fcp_xml(
             ET.SubElement(fv_lt, "alphatype").text = "straight"
             st_lt = ET.SubElement(ci_lt, "sourcetrack")
             ET.SubElement(st_lt, "mediatype").text = "video"
+
+    # --- TRACK 5 (V5 Animated Social CTA & Scannable QR Codes every 3 min + Finale Outro) ---
+    if include_social_cta and total_frames > 0:
+        from backend.pipeline.social_cta_overlays import plan_social_cta_schedule, render_animated_social_cta_mov
+        from concurrent.futures import ThreadPoolExecutor
+
+        track_v5 = ET.SubElement(video, "track")
+        ET.SubElement(track_v5, "enabled").text = "TRUE"
+        ET.SubElement(track_v5, "locked").text = "FALSE"
+
+        cta_dir = FINAL_EXPORT_DIR / "SOCIAL_CTA"
+        cta_dir.mkdir(parents=True, exist_ok=True)
+        for old_cta in cta_dir.glob("CTA_*.mov"):
+            try:
+                old_cta.unlink()
+            except Exception:
+                pass
+
+        total_seq_sec = total_frames / float(fps)
+        cta_plan = plan_social_cta_schedule(total_seq_sec, interval_sec=180.0, cta_duration=8.0)
+
+        # Render each unique style_id needed once (or per item) in parallel, then reuse cleanly
+        cta_jobs = []
+        for item_c in cta_plan:
+            cta_out = cta_dir / f"CTA_{item_c['index']:02d}_S{item_c['style_id']:02d}.mov"
+            cta_jobs.append((item_c, cta_out))
+
+        def _cta_worker(job):
+            item_c, cta_out = job
+            render_animated_social_cta_mov(
+                style_id=item_c["style_id"],
+                output_path=str(cta_out),
+                duration=float(item_c["duration"]),
+                width=width,
+                height=height,
+                fps=fps,
+            )
+            return (item_c, cta_out)
+
+        with ThreadPoolExecutor(max_workers=min(4, max(1, len(cta_jobs)))) as cta_pool:
+            rendered_ctas = list(cta_pool.map(_cta_worker, cta_jobs))
+
+        for item_c, cta_out in rendered_ctas:
+            if not cta_out.exists() or cta_out.stat().st_size == 0:
+                continue
+            st_f = int(round(item_c["start_sec"] * fps))
+            dur_f = max(1, int(round(item_c["duration"] * fps)))
+            en_f = min(total_frames, st_f + dur_f) if total_frames > st_f else (st_f + dur_f)
+            actual_f = max(1, en_f - st_f)
+
+            ci_c = ET.SubElement(track_v5, "clipitem", id=f"clipitem-v5-cta-{item_c['index']}")
+            ET.SubElement(ci_c, "masterclipid").text = f"masterclip-cta-{item_c['index']}"
+            ET.SubElement(ci_c, "name").text = f"SocialCTA: {item_c['style_name']}"
+            ET.SubElement(ci_c, "enabled").text = "TRUE"
+            ET.SubElement(ci_c, "duration").text = str(actual_f)
+            r_c = ET.SubElement(ci_c, "rate")
+            ET.SubElement(r_c, "timebase").text = str(fps)
+            ET.SubElement(r_c, "ntsc").text = "FALSE"
+            ET.SubElement(ci_c, "start").text = str(st_f)
+            ET.SubElement(ci_c, "end").text = str(st_f + actual_f)
+            ET.SubElement(ci_c, "in").text = "0"
+            ET.SubElement(ci_c, "out").text = str(actual_f)
+            ET.SubElement(ci_c, "alphatype").text = "straight"
+            comp_c = ET.SubElement(ci_c, "compositecharacteristic")
+            ET.SubElement(comp_c, "composite").text = "normal"
+
+            f_c = ET.SubElement(ci_c, "file", id=f"file-cta-{item_c['index']}")
+            ET.SubElement(f_c, "name").text = cta_out.name
+            ET.SubElement(f_c, "pathurl").text = to_pathurl(str(cta_out))
+            fr_c = ET.SubElement(f_c, "rate")
+            ET.SubElement(fr_c, "timebase").text = str(fps)
+            ET.SubElement(fr_c, "ntsc").text = "FALSE"
+            ET.SubElement(f_c, "duration").text = str(actual_f)
+            fm_c = ET.SubElement(f_c, "media")
+            fv_c = ET.SubElement(fm_c, "video")
+            fsc_c = ET.SubElement(fv_c, "samplecharacteristics")
+            fscr_c = ET.SubElement(fsc_c, "rate")
+            ET.SubElement(fscr_c, "timebase").text = str(fps)
+            ET.SubElement(fscr_c, "ntsc").text = "FALSE"
+            ET.SubElement(fsc_c, "width").text = str(width)
+            ET.SubElement(fsc_c, "height").text = str(height)
+            ET.SubElement(fsc_c, "anamorphic").text = "FALSE"
+            ET.SubElement(fsc_c, "pixelaspectratio").text = "square"
+            ET.SubElement(fsc_c, "fielddominance").text = "none"
+            ET.SubElement(fsc_c, "colordepth").text = "32"
+            ET.SubElement(fv_c, "alphatype").text = "straight"
+            st_c = ET.SubElement(ci_c, "sourcetrack")
+            ET.SubElement(st_c, "mediatype").text = "video"
 
     # ================= AUDIO TRACKS =================
     audio = ET.SubElement(media, "audio")
