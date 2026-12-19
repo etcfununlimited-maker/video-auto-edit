@@ -1732,8 +1732,8 @@ async def reset_vlogs_endpoint():
     _wipe_dir_contents(UPLOADS_DIR)
     _wipe_dir_contents(EXPORTS_DIR)
 
-    # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, THUMBNAIL_CHOICES)
-    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL", "LOWER_THIRDS", "SOCIAL_CTA"]:
+    # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, THUMBNAIL_CHOICES, SOCIAL_CTA)
+    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL", "LOWER_THIRDS"]:
         _wipe_dir_contents(FINAL_EXPORT_DIR / gen_sub)
 
     # 3. Wipe top-level generated export files in final_export/
