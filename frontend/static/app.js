@@ -3106,7 +3106,10 @@ async function generateAutoPlannedVideoCollages() {
 }
 
 // ---------------- STAGE 3 RETAKE & FILLER REVIEW GATE ----------------
+let _s3ActiveTab = "retakes";
+
 function switchStage3Tab(tabName) {
+    _s3ActiveTab = tabName || "retakes";
     const tabs = [
         { key: "retakes", btn: "s3-tab-retakes", list: "s3-retakes-list", color: "#fbbf24", border: "#f59e0b", bg: "rgba(245, 158, 11, 0.18)" },
         { key: "fillers", btn: "s3-tab-fillers", list: "s3-fillers-list", color: "#38bdf8", border: "#38bdf8", bg: "rgba(56, 189, 248, 0.18)" },
@@ -3166,34 +3169,38 @@ function showStage3RetakeModal(data) {
         }
     }
 
-    const renderReadOnlyCards = (elId, arr, borderCss, emptyMsg, badgeColor) => {
+    const renderCheckableCards = (elId, arr, cbClass, idPrefix, borderCss, emptyMsg, badgeColor) => {
         const el = document.getElementById(elId);
         if (!el) return;
         if (!arr.length) {
             el.innerHTML = `<div style="padding: 14px; background: rgba(15,23,42,0.65); border-radius: 8px; color: #94a3b8; font-size: 12.5px; text-align: center;">${emptyMsg}</div>`;
             return;
         }
-        el.innerHTML = arr.map(x => `
-            <div style="background: rgba(30, 41, 59, 0.75); border: 1px solid ${borderCss}; border-radius: 8px; padding: 10px 12px; font-size: 12.5px;">
-                <div style="display: flex; justify-content: space-between; color: #f8fafc; font-weight: 700;">
-                    <span style="color: ${badgeColor};">🎬 ${x.clip_name || ""} (${Number(x.start || 0).toFixed(1)}s – ${Number(x.end || 0).toFixed(1)}s)</span>
-                    <span style="color: #34d399;">-${Number(x.duration || 0).toFixed(1)}s</span>
+        el.innerHTML = arr.map((x, idx) => `
+            <label style="display: flex; align-items: flex-start; gap: 10px; background: rgba(30, 41, 59, 0.75); border: 1px solid ${borderCss}; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; cursor: pointer;">
+                <input type="checkbox" class="${cbClass}" value="${x.id || `${idPrefix}_${idx + 1}`}" checked style="margin-top: 3px; width: 15px; height: 15px; accent-color: ${badgeColor};">
+                <div style="flex: 1;">
+                    <div style="display: flex; justify-content: space-between; color: #f8fafc; font-weight: 700;">
+                        <span style="color: ${badgeColor};">🎬 ${x.clip_name || ""} (${Number(x.start || 0).toFixed(1)}s – ${Number(x.end || 0).toFixed(1)}s)</span>
+                        <span style="color: #34d399;">-${Number(x.duration || 0).toFixed(1)}s</span>
+                    </div>
+                    ${x.full_line ? `<div style="color: #94a3b8; font-size: 11.5px; margin-top: 4px;"><strong>Full line:</strong> ${x.full_line}</div>` : ""}
+                    ${x.cut_text ? `<div style="color: #fca5a5; font-size: 11.5px; margin-top: 2px;"><strong>Cut:</strong> ${x.cut_text}</div>` : ""}
+                    ${x.kept_text ? `<div style="color: #86efac; font-size: 11.5px; margin-top: 2px;"><strong>Kept:</strong> ${x.kept_text}</div>` : ""}
                 </div>
-                ${x.full_line ? `<div style="color: #94a3b8; font-size: 11.5px; margin-top: 4px;"><strong>Full line:</strong> ${x.full_line}</div>` : ""}
-                ${x.cut_text ? `<div style="color: #fca5a5; font-size: 11.5px; margin-top: 2px;"><strong>Cut:</strong> ${x.cut_text}</div>` : ""}
-                ${x.kept_text ? `<div style="color: #86efac; font-size: 11.5px; margin-top: 2px;"><strong>Kept:</strong> ${x.kept_text}</div>` : ""}
-            </div>
+            </label>
         `).join("");
     };
 
-    renderReadOnlyCards("s3-fillers-list", fillers, "rgba(56, 189, 248, 0.35)", "No filler words detected!", "#38bdf8");
-    renderReadOnlyCards("s3-silences-list", silences, "rgba(139, 92, 246, 0.35)", "No silences >1s detected!", "#a78bfa");
+    renderCheckableCards("s3-fillers-list", fillers, "s3-filler-cb", "filler", "rgba(56, 189, 248, 0.35)", "No filler words detected!", "#38bdf8");
+    renderCheckableCards("s3-silences-list", silences, "s3-silence-cb", "silence", "rgba(139, 92, 246, 0.35)", "No silences >1s detected!", "#a78bfa");
     switchStage3Tab("retakes");
     modal.style.display = "flex";
 }
 
 function toggleAllStage3Retakes(checked) {
-    document.querySelectorAll(".s3-retake-cb").forEach(cb => { cb.checked = checked; });
+    const cls = _s3ActiveTab === "fillers" ? ".s3-filler-cb" : (_s3ActiveTab === "silences" ? ".s3-silence-cb" : ".s3-retake-cb");
+    document.querySelectorAll(cls).forEach(cb => { cb.checked = checked; });
 }
 
 function exportStage3Excel() {
@@ -3210,13 +3217,20 @@ async function submitStage3Decision() {
     const modal = document.getElementById("stage3-retake-modal");
     const approveFillers = document.getElementById("s3-approve-fillers")?.checked ?? true;
     const approvedIds = Array.from(document.querySelectorAll(".s3-retake-cb:checked")).map(cb => cb.value);
+    const approvedFillerIds = Array.from(document.querySelectorAll(".s3-filler-cb:checked")).map(cb => cb.value);
+    const approvedSilenceIds = Array.from(document.querySelectorAll(".s3-silence-cb:checked")).map(cb => cb.value);
     if (modal) modal.style.display = "none";
-    showToast(`Approved ${approvedIds.length} retake trims — continuing Stages 4–12...`, "info");
+    showToast(`Approved ${approvedIds.length} retakes, ${approvedFillerIds.length} fillers & ${approvedSilenceIds.length} silences — continuing Stages 4–12...`, "info");
     try {
         await fetch("/api/pipeline/stage3-decision", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ approve_fillers: approveFillers, approved_retake_ids: approvedIds })
+            body: JSON.stringify({
+                approve_fillers: approveFillers,
+                approved_retake_ids: approvedIds,
+                approved_filler_ids: approvedFillerIds,
+                approved_silence_ids: approvedSilenceIds
+            })
         });
     } catch (err) {
         console.error("Stage 3 decision error:", err);

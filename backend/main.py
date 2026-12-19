@@ -796,6 +796,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     if ctype == "filler_word":
                         total_fillers_cnt += 1
                         fl, ct, kt = _extract_cut_context(tr_words_g3, cs, ce)
+                        c_item["id"] = f"filler_{total_fillers_cnt}"
                         c_item["clip_name"] = vf_name
                         c_item["full_line"] = fl
                         c_item["cut_text"] = ct or str(c_item.get("word", "") or c_item.get("reason", ""))
@@ -806,6 +807,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     elif cdur >= 1.0:
                         total_silences_gt1s_cnt += 1
                         fl, ct, kt = _extract_cut_context(tr_words_g3, cs, ce)
+                        c_item["id"] = f"silence_{total_silences_gt1s_cnt}"
                         c_item["clip_name"] = vf_name
                         c_item["full_line"] = fl
                         c_item["cut_text"] = "[silence >1s]"
@@ -885,9 +887,15 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 if active_cancellation_requested:
                     current_project["is_processing"] = False
                     return
+                approved_filler_ids_set = None
+                approved_silence_ids_set = None
                 if stage3_decision_payload:
                     approve_fillers_flag = bool(stage3_decision_payload.get("approve_fillers", True))
                     approved_retake_ids = set(stage3_decision_payload.get("approved_retake_ids", []))
+                    if stage3_decision_payload.get("approved_filler_ids") is not None:
+                        approved_filler_ids_set = set(stage3_decision_payload.get("approved_filler_ids") or [])
+                    if stage3_decision_payload.get("approved_silence_ids") is not None:
+                        approved_silence_ids_set = set(stage3_decision_payload.get("approved_silence_ids") or [])
 
             # Build per-clip keep_segments from user-approved fillers/silences + retakes
             per_clip_keep_segments = {}
@@ -897,7 +905,14 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 clip_dur_g3 = per_clip_durations.get(vf_name, 0.0)
                 chosen_cuts = []
                 if approve_fillers_flag:
-                    chosen_cuts.extend(c_bundle["filler_silence"])
+                    for fs_c in c_bundle["filler_silence"]:
+                        fid = fs_c.get("id")
+                        if fs_c.get("type") == "filler_word":
+                            if approved_filler_ids_set is None or not fid or fid in approved_filler_ids_set:
+                                chosen_cuts.append(fs_c)
+                        else:
+                            if approved_silence_ids_set is None or not fid or fid in approved_silence_ids_set:
+                                chosen_cuts.append(fs_c)
                 for r_entry in c_bundle["retakes"]:
                     if r_entry["id"] in approved_retake_ids:
                         chosen_cuts.append(r_entry)
@@ -1729,6 +1744,8 @@ async def get_stage0_status():
 class Stage3DecisionPayload(BaseModel):
     approve_fillers: bool = True
     approved_retake_ids: List[str] = []
+    approved_filler_ids: Optional[List[str]] = None
+    approved_silence_ids: Optional[List[str]] = None
 
 @app.post("/api/pipeline/stage3-decision")
 async def stage3_decision_endpoint(payload: Stage3DecisionPayload):
@@ -1739,6 +1756,8 @@ async def stage3_decision_endpoint(payload: Stage3DecisionPayload):
     stage3_decision_payload = {
         "approve_fillers": payload.approve_fillers,
         "approved_retake_ids": payload.approved_retake_ids,
+        "approved_filler_ids": payload.approved_filler_ids,
+        "approved_silence_ids": payload.approved_silence_ids,
     }
     stage3_decision_event.set()
     return {"status": "ok", "approved_retakes": len(payload.approved_retake_ids), "approve_fillers": payload.approve_fillers}
