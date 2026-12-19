@@ -1750,8 +1750,8 @@ def export_premiere_fcp_xml(
         # Note: Premiere Pro's FCP7 XML importer does not support custom <effectid>denoise</effectid>
         # filters (emits "Effect <DeNoise> not translated"). Noise reduction is applied in Studio Mix / Essential Sound.
 
-        # Vocal Gain / Audio Levels Boost (+4dB Vocal Forwarding, modulated by clip volume)
-        vol_scalar = 0.0 if rec["muted"] else round(1.45 * (rec["volume"] / 100.0), 3)
+        # Dialogue Clip Volume = 0.0 dB unity (1.0), matching Podcast Voice preset
+        vol_scalar = 0.0 if rec["muted"] else round(1.0 * (rec["volume"] / 100.0), 3)
         f_vol = ET.SubElement(clipitem, "filter")
         eff_vol = ET.SubElement(f_vol, "effect")
         ET.SubElement(eff_vol, "name").text = "Audio Levels"
@@ -1838,8 +1838,10 @@ def export_premiere_fcp_xml(
         ET.SubElement(param, "valuemin").text = "0"
         ET.SubElement(param, "valuemax").text = "3.98109"
 
-        ducked_val = str(round(max(0.02, 0.032 * (75.0 / max(10.0, ducking_depth_pct))), 3))  # ~ -30 dB under voice
-        normal_val = "0.16"  # ~ -16 dB on B-roll (smooth vlog bed, never blasting)
+        # User-locked Music Preset: Clip Volume -10.0 dB (0.316), Duck Amount -30.5 dB (~ -40.5 dB / 0.010), Fade 750 ms
+        ducked_val = "0.010"  # -30.5 dB duck below -10.0 dB = -40.5 dB under dialogue
+        normal_val = "0.316"  # -10.0 dB Clip Volume on B-roll
+        fade_frames = max(1, int(round(0.75 * fps)))  # 750 ms fade duration
         ET.SubElement(param, "value").text = normal_val
 
         # Build keyframes list with strictly monotonic timestamps (no duplicate `when`)
@@ -1855,7 +1857,7 @@ def export_premiere_fcp_xml(
             e_f = rec["end_frame"]
 
             if s_f > 0:
-                ramp_down = max(last_when + 1, s_f - 10)
+                ramp_down = max(last_when + 1, s_f - fade_frames)
                 if ramp_down > last_when:
                     kfs.append((ramp_down, normal_val))
                     last_when = ramp_down
@@ -1869,7 +1871,7 @@ def export_premiere_fcp_xml(
 
             next_s = clip_records[i + 1]["start_frame"] if i + 1 < len(clip_records) else total_frames
             if next_s > e_f + 5:
-                swell_f = min(total_frames, e_f + 15)
+                swell_f = min(total_frames, e_f + fade_frames)
                 if swell_f > last_when:
                     kfs.append((swell_f, normal_val))
                     last_when = swell_f
