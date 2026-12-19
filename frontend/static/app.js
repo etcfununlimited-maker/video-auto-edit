@@ -3192,6 +3192,13 @@ function _renderLowerThirdsList() {
                 <input type="number" step="0.5" min="0" class="lt-start" value="${Number(it.start_sec || 0).toFixed(1)}" style="width: 72px; background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 5px; padding: 3px 6px; font-size: 12px;" title="Start time (sec)">
                 <input type="text" class="lt-subtitle" value="${(it.subtitle || "LOCATION").replace(/"/g, "&quot;")}" placeholder="Subtitle (e.g. ARRIVED AT / ON THE WAY TO)" style="flex: 1; background: #0f172a; border: 1px solid #334155; color: #fbbf24; border-radius: 5px; padding: 4px 8px; font-size: 12px; font-weight: 700;">
                 <input type="text" class="lt-title" value="${(it.title || "").replace(/"/g, "&quot;")}" placeholder="Main Location Title" style="flex: 1.4; background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 5px; padding: 4px 8px; font-size: 12.5px; font-weight: 700;">
+                <select class="lt-style" style="background: #0f172a; border: 1px solid #334155; color: #e2e8f0; border-radius: 5px; padding: 4px 6px; font-size: 11.5px;">
+                    <option value="1" ${(it.style_id||1)==1?"selected":""}>1: Amber Glass</option>
+                    <option value="2" ${it.style_id==2?"selected":""}>2: Cyan Neon</option>
+                    <option value="3" ${it.style_id==3?"selected":""}>3: Crimson News</option>
+                    <option value="4" ${it.style_id==4?"selected":""}>4: Emerald Safari</option>
+                    <option value="5" ${it.style_id==5?"selected":""}>5: Royal Violet</option>
+                </select>
             </div>
             ${it.spoken_context ? `<div style="font-size: 11.5px; color: #94a3b8; padding-left: 25px;">Spoken: "${it.spoken_context}"</div>` : ""}
         </div>
@@ -3230,6 +3237,7 @@ async function submitLowerThirdsDecision() {
             start_sec: parseFloat(row.querySelector(".lt-start")?.value || "0") || 0,
             subtitle: (row.querySelector(".lt-subtitle")?.value || "").trim(),
             title: (row.querySelector(".lt-title")?.value || "").trim(),
+            style_id: parseInt(row.querySelector(".lt-style")?.value || "1", 10) || 1,
             duration: orig.duration || 4.5,
         };
     });

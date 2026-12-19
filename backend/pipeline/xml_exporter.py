@@ -1528,6 +1528,7 @@ def export_premiere_fcp_xml(
                 width=width,
                 height=height,
                 fps=fps,
+                style_id=int(lt.get("style_id", 1) or 1),
             )
             return (idx_lt, lt, lt_dur, lt_out)
 

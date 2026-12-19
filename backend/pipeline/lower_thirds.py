@@ -139,8 +139,74 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def _build_lower_third_card(title: str, subtitle: str, width: int = 1920, height: int = 1080) -> Image.Image:
-    """Renders the static RGBA lower-third card positioned in bottom-left safe zone."""
+LOWER_THIRD_STYLES = {
+    1: {
+        "id": 1,
+        "name": "Amber Glass (Road Trip)",
+        "anim": "Slide-in left + fade",
+        "bg": (12, 18, 32, 226),
+        "border": (245, 158, 11, 190),
+        "accent": (245, 158, 11, 255),
+        "sub_color": (251, 191, 36, 255),
+        "title_color": (248, 250, 252, 255),
+        "layout": "left_bar",
+    },
+    2: {
+        "id": 2,
+        "name": "Cyan Neon (Moto / Speed)",
+        "anim": "Horizontal wipe-reveal",
+        "bg": (9, 13, 24, 232),
+        "border": (6, 182, 212, 210),
+        "accent": (6, 182, 212, 255),
+        "sub_color": (34, 211, 238, 255),
+        "title_color": (255, 255, 255, 255),
+        "layout": "neon_rails",
+    },
+    3: {
+        "id": 3,
+        "name": "Crimson Broadcast (News)",
+        "anim": "Rise-up + tag reveal",
+        "bg": (248, 250, 252, 242),
+        "border": (220, 38, 38, 255),
+        "accent": (220, 38, 38, 255),
+        "sub_color": (255, 255, 255, 255),
+        "title_color": (15, 23, 42, 255),
+        "layout": "split_tag",
+    },
+    4: {
+        "id": 4,
+        "name": "Emerald Safari (Nature)",
+        "anim": "Smooth pop + fade",
+        "bg": (11, 31, 26, 228),
+        "border": (16, 185, 129, 200),
+        "accent": (16, 185, 129, 255),
+        "sub_color": (110, 231, 183, 255),
+        "title_color": (248, 250, 252, 255),
+        "layout": "pill_badge",
+    },
+    5: {
+        "id": 5,
+        "name": "Royal Violet (Night / Luxury)",
+        "anim": "Underline sweep + fade",
+        "bg": (20, 14, 36, 224),
+        "border": (168, 85, 247, 195),
+        "accent": (168, 85, 247, 255),
+        "sub_color": (244, 114, 182, 255),
+        "title_color": (255, 255, 255, 255),
+        "layout": "underline_glow",
+    },
+}
+
+
+def _build_lower_third_card(
+    title: str,
+    subtitle: str,
+    width: int = 1920,
+    height: int = 1080,
+    style_id: int = 1,
+) -> Image.Image:
+    """Renders one of 5 broadcast lower-third style & color variations in bottom-left safe zone."""
+    st = LOWER_THIRD_STYLES.get(int(style_id or 1), LOWER_THIRD_STYLES[1])
     card = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(card)
 
@@ -152,23 +218,51 @@ def _build_lower_third_card(title: str, subtitle: str, width: int = 1920, height
 
     sub_bbox = draw.textbbox((0, 0), sub_txt, font=font_sub)
     tit_bbox = draw.textbbox((0, 0), tit_txt, font=font_title)
-    text_w = max(sub_bbox[2] - sub_bbox[0], tit_bbox[2] - tit_bbox[0], 220)
+    sub_w = sub_bbox[2] - sub_bbox[0]
+    tit_w = tit_bbox[2] - tit_bbox[0]
+    text_w = max(sub_w, tit_w, 240)
 
     pad_x = 28
     bar_w = 10
-    box_w = min(width - 180, bar_w + pad_x * 2 + text_w + 16)
+    box_w = min(width - 180, bar_w + pad_x * 2 + text_w + 20)
     box_h = 114
     x0 = 86
-    y0 = height - 240  # Safe above bottom edge & clear of centered captions
+    y0 = height - 240
 
-    # Frosted dark pill background + amber/gold left accent bar
-    draw.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=14, fill=(12, 18, 32, 224), outline=(245, 158, 11, 180), width=2)
-    draw.rounded_rectangle([x0, y0, x0 + bar_w + 4, y0 + box_h], radius=6, fill=(245, 158, 11, 255))
-
-    # Subtitle (amber/cyan) + Main Title (crisp white)
-    tx = x0 + bar_w + pad_x
-    draw.text((tx, y0 + 16), sub_txt, font=font_sub, fill=(251, 191, 36, 255))
-    draw.text((tx, y0 + 46), tit_txt, font=font_title, fill=(248, 250, 252, 255))
+    layout = st["layout"]
+    if layout == "split_tag":
+        # Crimson Broadcast: solid red top tag pill + crisp white main bar
+        tag_w = max(180, sub_w + 36)
+        draw.rounded_rectangle([x0, y0 - 8, x0 + tag_w, y0 + 28], radius=6, fill=st["accent"])
+        draw.text((x0 + 18, y0 - 3), sub_txt, font=font_sub, fill=st["sub_color"])
+        draw.rounded_rectangle([x0, y0 + 26, x0 + box_w, y0 + 96], radius=8, fill=st["bg"], outline=st["border"], width=2)
+        draw.text((x0 + 22, y0 + 38), tit_txt, font=font_title, fill=st["title_color"])
+    elif layout == "neon_rails":
+        # Cyan Neon: dark slate + glowing top/bottom cyan accent rails
+        draw.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=10, fill=st["bg"], outline=st["border"], width=2)
+        draw.rectangle([x0 + 14, y0, x0 + box_w - 14, y0 + 5], fill=st["accent"])
+        draw.rectangle([x0 + 14, y0 + box_h - 5, x0 + box_w - 14, y0 + box_h], fill=st["accent"])
+        draw.text((x0 + 26, y0 + 16), sub_txt, font=font_sub, fill=st["sub_color"])
+        draw.text((x0 + 26, y0 + 46), tit_txt, font=font_title, fill=st["title_color"])
+    elif layout == "pill_badge":
+        # Emerald Safari: rounded pill + bright emerald dot & left capsule
+        draw.rounded_rectangle([x0, y0, x0 + box_w + 14, y0 + box_h], radius=24, fill=st["bg"], outline=st["border"], width=2)
+        draw.ellipse([x0 + 22, y0 + 22, x0 + 38, y0 + 38], fill=st["accent"])
+        draw.text((x0 + 48, y0 + 16), sub_txt, font=font_sub, fill=st["sub_color"])
+        draw.text((x0 + 26, y0 + 46), tit_txt, font=font_title, fill=st["title_color"])
+    elif layout == "underline_glow":
+        # Royal Violet: translucent card + thick violet/magenta bottom bar
+        draw.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=12, fill=st["bg"], outline=st["border"], width=2)
+        draw.rounded_rectangle([x0 + 18, y0 + box_h - 10, x0 + box_w - 18, y0 + box_h - 2], radius=4, fill=st["accent"])
+        draw.text((x0 + 26, y0 + 14), sub_txt, font=font_sub, fill=st["sub_color"])
+        draw.text((x0 + 26, y0 + 42), tit_txt, font=font_title, fill=st["title_color"])
+    else:
+        # Amber Glass (default)
+        draw.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=14, fill=st["bg"], outline=st["border"], width=2)
+        draw.rounded_rectangle([x0, y0, x0 + bar_w + 4, y0 + box_h], radius=6, fill=st["accent"])
+        tx = x0 + bar_w + pad_x
+        draw.text((tx, y0 + 16), sub_txt, font=font_sub, fill=st["sub_color"])
+        draw.text((tx, y0 + 46), tit_txt, font=font_title, fill=st["title_color"])
     return card
 
 
@@ -180,19 +274,21 @@ def render_animated_lower_third_mov(
     width: int = 1920,
     height: int = 1080,
     fps: int = 30,
+    style_id: int = 1,
 ) -> str:
     """
-    Renders a smooth slide-in / hold / slide-out animated transparent .MOV (qtrle argb)
+    Renders a smooth animated transparent .MOV (qtrle argb) in one of 5 styles
     for Premiere Pro Track V4 (and Stage 12 overlay).
     """
     out_p = Path(output_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
-    card = _build_lower_third_card(title, subtitle, width=width, height=height)
+    sid = int(style_id or 1)
+    card = _build_lower_third_card(title, subtitle, width=width, height=height, style_id=sid)
     card_np = np.array(card, dtype=np.uint8)
 
     total_frames = max(15, int(round(duration * fps)))
-    in_frames = max(1, int(round(0.42 * fps)))
-    out_frames = max(1, int(round(0.42 * fps)))
+    in_frames = max(1, int(round(0.45 * fps)))
+    out_frames = max(1, int(round(0.45 * fps)))
 
     cmd = [
         FFMPEG_PATH, "-y",
@@ -210,27 +306,42 @@ def render_animated_lower_third_mov(
             if f_idx < in_frames:
                 p = f_idx / float(in_frames)
                 ease = 1.0 - (1.0 - p) ** 3
-                shift_x = int(round((1.0 - ease) * -140))
-                alpha_scale = ease
+                phase = "in"
             elif f_idx >= total_frames - out_frames:
                 p = (total_frames - 1 - f_idx) / float(out_frames)
                 ease = max(0.0, min(1.0, p))
-                shift_x = int(round((1.0 - ease) * -100))
-                alpha_scale = ease
+                phase = "out"
             else:
-                shift_x = 0
-                alpha_scale = 1.0
+                ease = 1.0
+                phase = "hold"
 
-            if shift_x == 0 and alpha_scale >= 0.999:
+            if phase == "hold":
                 frame = card_np
+            elif sid == 2:
+                # Horizontal wipe reveal
+                frame = np.zeros_like(card_np)
+                cut_x = max(1, int(round(width * ease)))
+                frame[:, :cut_x] = card_np[:, :cut_x]
+                frame[:, :, 3] = (frame[:, :, 3].astype(np.float32) * ease).astype(np.uint8)
+            elif sid == 3:
+                # Vertical rise-up
+                shift_y = int(round((1.0 - ease) * 70))
+                frame = np.zeros_like(card_np)
+                if shift_y == 0:
+                    frame = card_np.copy()
+                else:
+                    frame[:height - shift_y, :] = card_np[shift_y:, :]
+                frame[:, :, 3] = (frame[:, :, 3].astype(np.float32) * ease).astype(np.uint8)
             else:
+                # Slide-in from left + fade
+                shift_x = int(round((1.0 - ease) * -140))
                 frame = np.zeros_like(card_np)
                 if shift_x < 0:
                     frame[:, :width + shift_x] = card_np[:, -shift_x:]
                 else:
                     frame[:, shift_x:] = card_np[:, :width - shift_x]
-                if alpha_scale < 0.999:
-                    frame[:, :, 3] = (frame[:, :, 3].astype(np.float32) * alpha_scale).astype(np.uint8)
+                frame[:, :, 3] = (frame[:, :, 3].astype(np.float32) * ease).astype(np.uint8)
+
             proc.stdin.write(frame.tobytes())
         proc.stdin.close()
         ret = proc.wait()
