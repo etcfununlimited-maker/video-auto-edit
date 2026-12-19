@@ -729,6 +729,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             per_clip_raw_cuts = {}
             per_clip_durations = {}
             all_retake_items = []
+            all_filler_sil_items = []
             total_fillers_cnt = 0
             total_silences_gt1s_cnt = 0
             all_cuts_flat = []
@@ -758,31 +759,71 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     clip_dur_g3 = float(tr_g3.get("duration", 0.0) or 0.0)
                 per_clip_durations[vf_name] = clip_dur_g3
 
+                def _extract_cut_context(tr_words, s_sec: float, e_sec: float, window_sec: float = 6.0):
+                    full_w, cut_w, kept_w = [], [], []
+                    for w_obj in (tr_words or []):
+                        ws = float(w_obj.get("start", 0.0) or 0.0)
+                        we = float(w_obj.get("end", ws) or ws)
+                        wtxt = str(w_obj.get("word") or w_obj.get("text") or "").strip()
+                        if not wtxt:
+                            continue
+                        if we >= (s_sec - window_sec) and ws <= (e_sec + window_sec):
+                            full_w.append(wtxt)
+                            if we > (s_sec + 0.02) and ws < (e_sec - 0.02):
+                                cut_w.append(wtxt)
+                            else:
+                                kept_w.append(wtxt)
+                    return (
+                        " ".join(full_w).strip(),
+                        " ".join(cut_w).strip(),
+                        " ".join(kept_w).strip(),
+                    )
+
+                tr_words_g3 = tr_g3.get("words", []) if isinstance(tr_g3, dict) else []
+
                 filler_sil_cuts = []
                 for c_item in s_res.get("cuts", []):
                     ctype = c_item.get("type", "silence")
                     cdur = float(c_item.get("duration", 0.0))
+                    cs = float(c_item.get("start", 0.0))
+                    ce = float(c_item.get("end", cs + cdur))
                     if ctype == "filler_word":
                         total_fillers_cnt += 1
+                        fl, ct, kt = _extract_cut_context(tr_words_g3, cs, ce)
+                        c_item["clip_name"] = vf_name
+                        c_item["full_line"] = fl
+                        c_item["cut_text"] = ct or str(c_item.get("word", "") or c_item.get("reason", ""))
+                        c_item["kept_text"] = kt
                         filler_sil_cuts.append(c_item)
                     elif ctype in ("retake_repeat", "verbal_stumble", "retake", "pass2_duplicate"):
                         pass  # handled below in retake approval list
                     elif cdur >= 1.0:
                         total_silences_gt1s_cnt += 1
+                        fl, ct, kt = _extract_cut_context(tr_words_g3, cs, ce)
+                        c_item["clip_name"] = vf_name
+                        c_item["full_line"] = fl
+                        c_item["cut_text"] = "[silence >1s]"
+                        c_item["kept_text"] = kt
                         filler_sil_cuts.append(c_item)
 
                 clip_retakes = []
                 for r_idx, r_item in enumerate(s_res.get("retakes_detected", [])):
                     rid = f"retake_{len(all_retake_items)}"
+                    rs = float(r_item.get("start", 0.0))
+                    re = float(r_item.get("end", rs))
+                    fl, ct, kt = _extract_cut_context(tr_words_g3, rs, re)
                     r_entry = {
                         "id": rid,
                         "clip_name": vf_name,
                         "clip_path": str(vf_g3),
-                        "start": r_item.get("start", 0.0),
-                        "end": r_item.get("end", 0.0),
+                        "start": rs,
+                        "end": re,
                         "duration": r_item.get("duration", 0.0),
                         "type": r_item.get("type", "retake"),
                         "reason": r_item.get("reason", "Repeated phrase / stumble"),
+                        "full_line": fl,
+                        "cut_text": ct or r_item.get("reason", ""),
+                        "kept_text": kt,
                         "recommendation": "Trim earlier stumble & keep best take (merge cleanly)",
                     }
                     all_retake_items.append(r_entry)
@@ -792,6 +833,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     "filler_silence": filler_sil_cuts,
                     "retakes": clip_retakes,
                 }
+                all_filler_sil_items.extend(filler_sil_cuts)
                 all_cuts_flat.extend(filler_sil_cuts)
                 all_cuts_flat.extend(clip_retakes)
                 all_preserved_scenic.extend(s_res.get("preserved_scenic_silences", []))
@@ -818,7 +860,9 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     "silences_gt1s_count": total_silences_gt1s_cnt,
                     "total_saved_sec": total_saved_g3,
                     "retakes": all_retake_items,
+                    "fillers_and_silences": list(all_filler_sil_items),
                 }
+                current_project["last_stage3_review_data"] = stage3_review_data
                 await update_grid("grid_silence", "in_progress", 95, 0, 0, f"Found {len(all_retake_items)} retakes, {total_fillers_cnt} fillers & {total_silences_gt1s_cnt} silences (>1s) — Awaiting approval", 16)
                 await broadcast_progress({
                     "type": "stage3_retake_review",
@@ -1659,6 +1703,115 @@ async def stage3_decision_endpoint(payload: Stage3DecisionPayload):
 @app.get("/api/pipeline/stage3-status")
 async def get_stage3_status():
     return {"paused": stage3_paused, "review_data": stage3_review_data}
+
+@app.get("/api/pipeline/stage3-export-excel")
+async def export_stage3_excel():
+    """
+    Exports the full Stage 3 Retake / Filler / Silence (>1s) review table to a styled
+    Excel workbook (final_export/STAGE3_CUT_REVIEW.xlsx) showing:
+      - Full Original Line (context)
+      - Exact Text Cut
+      - Kept Sentence / Best Take
+      - Source Start / End / Duration / Reason
+    """
+    from fastapi.responses import FileResponse
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    data = stage3_review_data or current_project.get("last_stage3_review_data") or {}
+    retakes = data.get("retakes") or []
+    fill_sil = data.get("fillers_and_silences") or []
+
+    def _fmt_sec(sec_val):
+        s = max(0.0, float(sec_val or 0.0))
+        m, rem = divmod(s, 60.0)
+        return f"{int(m):02d}:{rem:05.2f}"
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Stage 3 Cut Review"
+
+    headers = [
+        "#",
+        "Category",
+        "Clip Name",
+        "Start",
+        "End",
+        "Removed (s)",
+        "Full Original Line (Context)",
+        "Exact Text Cut",
+        "Kept Sentence / Best Take",
+        "Reason / Recommendation",
+    ]
+    ws.append(headers)
+
+    hdr_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    hdr_font = Font(color="FFFFFF", bold=True, size=11)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.row_dimensions[1].height = 28
+    ws.freeze_panes = "A2"
+
+    fills = {
+        "Retake": PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"),
+        "Filler": PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid"),
+        "Silence (>1s)": PatternFill(start_color="EDE9FE", end_color="EDE9FE", fill_type="solid"),
+    }
+
+    rows = []
+    for r in retakes:
+        rows.append((
+            "Retake",
+            r.get("clip_name", ""),
+            float(r.get("start", 0.0)),
+            float(r.get("end", 0.0)),
+            round(float(r.get("duration", 0.0)), 2),
+            r.get("full_line", ""),
+            r.get("cut_text", r.get("reason", "")),
+            r.get("kept_text", ""),
+            f"{r.get('reason', '')} — {r.get('recommendation', '')}".strip(" —"),
+        ))
+    for fs in fill_sil:
+        cat = "Filler" if fs.get("type") == "filler_word" else "Silence (>1s)"
+        rows.append((
+            cat,
+            fs.get("clip_name", ""),
+            float(fs.get("start", 0.0)),
+            float(fs.get("end", 0.0)),
+            round(float(fs.get("duration", 0.0)), 2),
+            fs.get("full_line", ""),
+            fs.get("cut_text", fs.get("word", "") or fs.get("reason", "")),
+            fs.get("kept_text", ""),
+            fs.get("reason", "Auto-trim with 80ms/60ms smooth transition"),
+        ))
+
+    rows.sort(key=lambda x: (x[1].lower(), x[2]))
+
+    for idx, (cat, cname, st, en, dur, full_l, cut_t, kept_t, reason) in enumerate(rows, 1):
+        ws.append([idx, cat, cname, _fmt_sec(st), _fmt_sec(en), dur, full_l, cut_t, kept_t, reason])
+        r_num = idx + 1
+        cat_cell = ws.cell(row=r_num, column=2)
+        if cat in fills:
+            cat_cell.fill = fills[cat]
+            cat_cell.font = Font(bold=True)
+        for c_i in range(1, len(headers) + 1):
+            ws.cell(row=r_num, column=c_i).alignment = Alignment(vertical="top", wrap_text=True)
+
+    widths = [5, 14, 24, 10, 10, 12, 46, 30, 44, 38]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+    out_path = FINAL_EXPORT_DIR / "STAGE3_CUT_REVIEW.xlsx"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(str(out_path))
+    return FileResponse(
+        path=str(out_path),
+        filename="STAGE3_CUT_REVIEW.xlsx",
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 # ----------------- 20-STYLE VIDEO COLLAGE ENDPOINTS -----------------
 

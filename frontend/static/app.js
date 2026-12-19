@@ -3124,6 +3124,9 @@ function showStage3RetakeModal(data) {
                             <span style="color: #34d399;">-${Number(r.duration).toFixed(1)}s</span>
                         </div>
                         <div style="color: #cbd5e1; margin-top: 3px;">${r.reason || "Repeated take"}</div>
+                        ${r.full_line ? `<div style="color: #94a3b8; font-size: 11.5px; margin-top: 4px;"><strong>Full line:</strong> ${r.full_line}</div>` : ""}
+                        ${r.cut_text ? `<div style="color: #fca5a5; font-size: 11.5px; margin-top: 2px;"><strong>Cut:</strong> ${r.cut_text}</div>` : ""}
+                        ${r.kept_text ? `<div style="color: #86efac; font-size: 11.5px; margin-top: 2px;"><strong>Kept:</strong> ${r.kept_text}</div>` : ""}
                         <div style="color: #fbbf24; font-size: 11.5px; margin-top: 2px;">✨ ${r.recommendation || "Keep best take & merge cleanly"}</div>
                     </div>
                 </label>
@@ -3135,6 +3138,16 @@ function showStage3RetakeModal(data) {
 
 function toggleAllStage3Retakes(checked) {
     document.querySelectorAll(".s3-retake-cb").forEach(cb => { cb.checked = checked; });
+}
+
+function exportStage3Excel() {
+    showToast("Generating Stage 3 Cut Review Excel (.xlsx)...", "info");
+    const link = document.createElement("a");
+    link.href = `/api/pipeline/stage3-export-excel?t=${Date.now()}`;
+    link.download = "STAGE3_CUT_REVIEW.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
 }
 
 async function submitStage3Decision() {

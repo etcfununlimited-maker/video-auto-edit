@@ -1214,6 +1214,10 @@ def export_premiere_fcp_xml(
         else:
             a1_idx = None
 
+        is_vcollage = bool(c.get("is_video_collage", False)) or ("AUTO_VCOLLAGE_" in p_obj.name)
+        is_trimmed_edit = (not is_photo and not bool(c.get("is_collage", False)) and not is_vcollage) and ((in_frame > 0) or (out_frame < file_frames - 1))
+        label_name = "Mango" if is_vcollage else ("Rose" if is_trimmed_edit else None)
+
         clip_records.append({
             "idx": idx + 1,
             "a1_idx": a1_idx,
@@ -1233,7 +1237,9 @@ def export_premiere_fcp_xml(
             "volume": vol_pct,
             "noise_suppression": denoise_pct,
             "is_photo": is_photo,
-            "is_collage": bool(c.get("is_collage", False))
+            "is_collage": bool(c.get("is_collage", False)),
+            "is_video_collage": is_vcollage,
+            "label_name": label_name,
         })
 
         clipitem = ET.SubElement(track_v1, "clipitem", id=clip_id_v)
@@ -1241,6 +1247,9 @@ def export_premiere_fcp_xml(
         ET.SubElement(clipitem, "name").text = p_obj.name
         ET.SubElement(clipitem, "enabled").text = "TRUE"
         ET.SubElement(clipitem, "duration").text = str(dur_frame)
+        if label_name:
+            lbl_v = ET.SubElement(clipitem, "labels")
+            ET.SubElement(lbl_v, "label2").text = label_name
 
         ci_rate = ET.SubElement(clipitem, "rate")
         ET.SubElement(ci_rate, "timebase").text = str(fps)
@@ -1489,6 +1498,9 @@ def export_premiere_fcp_xml(
         ET.SubElement(clipitem, "name").text = f"Voice: {rec['p_obj'].name}"
         ET.SubElement(clipitem, "enabled").text = "FALSE" if rec["muted"] else "TRUE"
         ET.SubElement(clipitem, "duration").text = str(rec["dur_frame"])
+        if rec.get("label_name"):
+            lbl_a = ET.SubElement(clipitem, "labels")
+            ET.SubElement(lbl_a, "label2").text = rec["label_name"]
 
         ci_rate = ET.SubElement(clipitem, "rate")
         ET.SubElement(ci_rate, "timebase").text = str(fps)
@@ -1655,6 +1667,104 @@ def export_premiere_fcp_xml(
             kf = ET.SubElement(param, "keyframe")
             ET.SubElement(kf, "when").text = str(w_val)
             ET.SubElement(kf, "value").text = str(v_val)
+
+    # Add Sequence Markers for AI cut points (Shift+M in Premiere Pro) and Video Collages,
+    # and export CUT_REPORT.csv + CUT_REPORT.txt alongside PREMIERE_PRO_PROJECT.xml
+    def _fmt_tc(f_val: int) -> str:
+        sec_v, ff_v = divmod(max(0, int(f_val)), fps)
+        m_v, s_v = divmod(sec_v, 60)
+        h_v, m_v = divmod(m_v, 60)
+        return f"{h_v:02d}:{m_v:02d}:{s_v:02d}:{ff_v:02d}"
+
+    cut_rows = []
+    prev_src_end: dict[str, int] = {}
+    last_clip_by_src: dict[str, tuple[int, int, int]] = {}
+    total_removed_f = 0
+
+    for rec in clip_records:
+        cname = rec["p_obj"].name
+        st_f = rec["start_frame"]
+        en_f = rec["end_frame"]
+        in_f = rec["in_frame"]
+        out_f = rec["out_frame"]
+        f_dur_f = rec["file_frames"]
+
+        if rec.get("is_video_collage"):
+            m_vc = ET.SubElement(seq, "marker")
+            ET.SubElement(m_vc, "name").text = f"VC: {cname.replace('AUTO_VCOLLAGE_', '').replace('.mp4', '')}"
+            ET.SubElement(m_vc, "comment").text = f"Video Collage ({(en_f - st_f) / fps:.1f}s) at {_fmt_tc(st_f)}"
+            ET.SubElement(m_vc, "in").text = str(st_f)
+            ET.SubElement(m_vc, "out").text = "-1"
+            continue
+
+        if rec.get("is_photo") or rec.get("is_collage"):
+            continue
+
+        prev_out = prev_src_end.get(cname)
+        gap_s, gap_e, cut_pos = None, None, None
+        if prev_out is None and in_f > 1:
+            if in_f != int(round(4.0 * fps)):  # ignore 4.0s video collage head split
+                gap_s, gap_e, cut_pos = 0, in_f, "head_trim"
+        elif prev_out is not None and in_f > prev_out + 1:
+            gap_s, gap_e, cut_pos = prev_out, in_f, "mid_trim"
+
+        if gap_s is not None and gap_e is not None:
+            gap_f = gap_e - gap_s
+            total_removed_f += gap_f
+            m_cut = ET.SubElement(seq, "marker")
+            ET.SubElement(m_cut, "name").text = f"AI Edit: {cname}"
+            ET.SubElement(m_cut, "comment").text = f"Removed {gap_f / fps:.2f}s (retake/filler/silence) before {_fmt_tc(st_f)} [src in={_fmt_tc(in_f)}]"
+            ET.SubElement(m_cut, "in").text = str(st_f)
+            ET.SubElement(m_cut, "out").text = "-1"
+            cut_rows.append({
+                "clip_name": cname,
+                "timeline_tc": _fmt_tc(st_f),
+                "src_removed_from": _fmt_tc(gap_s),
+                "src_removed_to": _fmt_tc(gap_e),
+                "removed_sec": round(gap_f / fps, 2),
+                "cut_position": cut_pos,
+            })
+
+        prev_src_end[cname] = max(prev_src_end.get(cname, 0), out_f)
+        last_clip_by_src[cname] = (en_f, out_f, f_dur_f)
+
+    for cname, (en_f, out_f, f_dur_f) in last_clip_by_src.items():
+        if f_dur_f - out_f > 2:
+            gap_f = f_dur_f - out_f
+            total_removed_f += gap_f
+            cut_rows.append({
+                "clip_name": cname,
+                "timeline_tc": _fmt_tc(en_f),
+                "src_removed_from": _fmt_tc(out_f),
+                "src_removed_to": _fmt_tc(f_dur_f),
+                "removed_sec": round(gap_f / fps, 2),
+                "cut_position": "tail_trim",
+            })
+
+    cut_rows.sort(key=lambda r: r["timeline_tc"])
+    out_dir = Path(output_xml_path).parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        import csv
+        csv_p = out_dir / "CUT_REPORT.csv"
+        with open(csv_p, "w", newline="", encoding="utf-8") as cf:
+            writer = csv.DictWriter(cf, fieldnames=["cut_num", "clip_name", "timeline_tc", "src_removed_from", "src_removed_to", "removed_sec", "cut_position"])
+            writer.writeheader()
+            for c_i, r_item in enumerate(cut_rows, 1):
+                writer.writerow({"cut_num": c_i, **r_item})
+
+        txt_p = out_dir / "CUT_REPORT.txt"
+        tot_sec = round(total_removed_f / fps, 2)
+        with open(txt_p, "w", encoding="utf-8") as tf:
+            tf.write("AI AUTO VIDEO EDITOR — CUT REPORT (FROM PREMIERE_PRO_PROJECT.xml)\n")
+            tf.write(f"Total Cuts: {len(cut_rows)} | Total Time Removed: {tot_sec:.2f}s ({tot_sec/60:.2f} min)\n")
+            tf.write("=" * 96 + "\n")
+            tf.write(f"{'#':>3}  {'Timeline TC':<12}  {'Removed (sec)':>13}  {'Source Range Removed':<27}  {'Type':<10}  Clip\n")
+            tf.write("-" * 96 + "\n")
+            for c_i, r_item in enumerate(cut_rows, 1):
+                tf.write(f"{c_i:>3}  {r_item['timeline_tc']:<12}  {r_item['removed_sec']:>12.2f}s  {r_item['src_removed_from']} - {r_item['src_removed_to']}  {r_item['cut_position']:<10}  {r_item['clip_name']}\n")
+    except Exception as cr_err:
+        print(f"[export_premiere_fcp_xml] Warning: CUT_REPORT export failed: {cr_err}")
 
     # Export with standard XML header and DOCTYPE for Adobe Premiere Pro
     raw_xml_bytes = ET.tostring(root, encoding="utf-8")
