@@ -1838,8 +1838,8 @@ def export_premiere_fcp_xml(
         ET.SubElement(param, "valuemin").text = "0"
         ET.SubElement(param, "valuemax").text = "3.98109"
 
-        ducked_val = str(round(max(0.08, 0.22 * (ducking_depth_pct / 75.0)), 3))
-        normal_val = "0.70"
+        ducked_val = str(round(max(0.02, 0.032 * (75.0 / max(10.0, ducking_depth_pct))), 3))  # ~ -30 dB under voice
+        normal_val = "0.16"  # ~ -16 dB on B-roll (smooth vlog bed, never blasting)
         ET.SubElement(param, "value").text = normal_val
 
         # Build keyframes list with strictly monotonic timestamps (no duplicate `when`)
