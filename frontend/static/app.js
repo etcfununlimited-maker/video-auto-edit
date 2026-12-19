@@ -269,6 +269,9 @@ function handleProgressUpdate(data) {
     }
 
     if (data.type === "error") {
+        closeStage11ExportingModal();
+        closeStage11DecisionModal();
+        stopElapsedTimer();
         showToast(`Pipeline: ${data.message}`, "error");
         const badge = document.getElementById("master-status-badge");
         if (badge) {
