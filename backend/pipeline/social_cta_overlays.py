@@ -144,14 +144,14 @@ def _build_cta_card(style_id: int, width: int = 1920, height: int = 1080) -> Ima
         return card
 
     if mode == "dual":
-        box_w, box_h = 840, 220
+        box_w, box_h = 910, 224
         x0 = width - box_w - 64
         y0 = height - box_h - 140
         draw.rounded_rectangle([x0, y0, x0 + box_w, y0 + box_h], radius=20, fill=bg, outline=accent, width=2)
         tx = x0 + 32
         draw.rounded_rectangle([tx, y0 + 24, tx + 240, y0 + 58], radius=14, fill=accent)
         draw.text((tx + 16, y0 + 29), st["pill_text"], font=f_pill, fill=(15, 23, 42, 255))
-        draw.text((tx, y0 + 76), st["headline"], font=_load_font(26, bold=True), fill=(255, 255, 255, 255))
+        draw.text((tx, y0 + 76), st["headline"], font=_load_font(24, bold=True), fill=(255, 255, 255, 255))
         draw.text((tx, y0 + 118), "YT: @FullOnThrottle", font=f_sub, fill=(186, 230, 253, 255))
         draw.text((tx, y0 + 148), "IG: @full_on_throttle", font=f_sub, fill=(249, 168, 212, 255))
 
