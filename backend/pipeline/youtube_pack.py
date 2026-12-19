@@ -232,15 +232,34 @@ def _render_5_thumbnails(
     THUMB_DIR.mkdir(parents=True, exist_ok=True)
     W, H = 1280, 720
 
-    face_frames = [f for f in frames if f["has_face"]]
-    scenic_frames = [f for f in frames if not f["has_face"]]
-    hero_f = face_frames[0] if face_frames else frames[0]
-    alt_f = scenic_frames[0] if scenic_frames else frames[min(1, len(frames) - 1)]
-    f3 = frames[min(2, len(frames) - 1)]
+    # Pick distinct frames from different source files so split/collage panels never duplicate the same shot
+    used_sources = set()
+    distinct_frames = []
+    for f in frames:
+        if f["source"] not in used_sources:
+            used_sources.add(f["source"])
+            distinct_frames.append(f)
+    if not distinct_frames:
+        distinct_frames = frames
 
-    font_big = _load_font(86, bold=True)
-    font_med = _load_font(54, bold=True)
-    font_pill = _load_font(36, bold=True)
+    face_frames = [f for f in distinct_frames if f["has_face"]]
+    scenic_frames = [f for f in distinct_frames if not f["has_face"]]
+    hero_f = face_frames[0] if face_frames else distinct_frames[0]
+    alt_candidates = [f for f in scenic_frames if f["source"] != hero_f["source"]] or [f for f in distinct_frames if f["source"] != hero_f["source"]]
+    alt_f = alt_candidates[0] if alt_candidates else hero_f
+    f3_candidates = [f for f in distinct_frames if f["source"] not in {hero_f["source"], alt_f["source"]}]
+    f3 = f3_candidates[0] if f3_candidates else alt_f
+
+    # Auto-fit hook_top font so the full headline never clips
+    hook_top_fit = hook_top[:34].strip()
+    big_sz = 84
+    font_big = _load_font(big_sz, bold=True)
+    tmp_draw = ImageDraw.Draw(Image.new("RGB", (W, H)))
+    while big_sz > 44 and tmp_draw.textlength(hook_top_fit, font=font_big) > (W - 100):
+        big_sz -= 4
+        font_big = _load_font(big_sz, bold=True)
+    font_med = _load_font(48, bold=True)
+    font_pill = _load_font(34, bold=True)
 
     outputs: list[dict] = []
 
@@ -253,8 +272,8 @@ def _render_5_thumbnails(
     c1 = Image.composite(right, left, mask)
     d1 = ImageDraw.Draw(c1)
     d1.line([(int(W * 0.56), 0), (int(W * 0.42), H)], fill=(255, 214, 10), width=10)
-    _draw_text_with_outline(d1, (48, 520), hook_top[:24], font_big, fill=(255, 224, 30), stroke_width=7)
-    _draw_text_with_outline(d1, (52, 620), hook_sub[:32], font_med, fill=(255, 255, 255), stroke_width=5)
+    _draw_text_with_outline(d1, (48, 520), hook_top_fit, font_big, fill=(255, 224, 30), stroke_width=7)
+    _draw_text_with_outline(d1, (52, 620), hook_sub[:36], font_med, fill=(255, 255, 255), stroke_width=5)
     p1 = THUMB_DIR / "YT_THUMB_01_DIAGONAL_SPLIT.jpg"
     c1.save(p1, quality=94)
     outputs.append({"style": "Diagonal Split", "filename": p1.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p1.name}", "path": str(p1)})
@@ -271,8 +290,8 @@ def _render_5_thumbnails(
     c2.paste(inset_src, (ix, iy), circ_mask)
     d2.rounded_rectangle((42, 42, 460, 106), radius=18, fill=(220, 38, 38))
     _draw_text_with_outline(d2, (64, 52), "FULL ON THROTTLE", font_pill, fill=(255, 255, 255), stroke_width=2)
-    _draw_text_with_outline(d2, (46, 515), hook_top[:22], font_big, fill=(255, 255, 255), stroke_width=7)
-    _draw_text_with_outline(d2, (48, 615), hook_sub[:28], font_med, fill=(255, 224, 30), stroke_width=5)
+    _draw_text_with_outline(d2, (46, 515), hook_top_fit, font_big, fill=(255, 255, 255), stroke_width=7)
+    _draw_text_with_outline(d2, (48, 615), hook_sub[:32], font_med, fill=(255, 224, 30), stroke_width=5)
     p2 = THUMB_DIR / "YT_THUMB_02_HERO_INSET_CTA.jpg"
     c2.save(p2, quality=94)
     outputs.append({"style": "Hero + Vlogger Inset", "filename": p2.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p2.name}", "path": str(p2)})
@@ -285,8 +304,8 @@ def _render_5_thumbnails(
         c3.paste(panel, (idx * (pw + 12), 0))
     d3 = ImageDraw.Draw(c3)
     d3.rectangle((0, H - 175, W, H), fill=(12, 14, 20))
-    _draw_text_with_outline(d3, (50, H - 155), hook_top[:26], font_big, fill=(255, 224, 30), stroke_width=6)
-    _draw_text_with_outline(d3, (52, H - 68), hook_sub[:34], font_pill, fill=(255, 255, 255), stroke_width=3)
+    _draw_text_with_outline(d3, (50, H - 155), hook_top_fit, font_big, fill=(255, 224, 30), stroke_width=6)
+    _draw_text_with_outline(d3, (52, H - 68), hook_sub[:36], font_pill, fill=(255, 255, 255), stroke_width=3)
     p3 = THUMB_DIR / "YT_THUMB_03_TRIPLE_COLLAGE.jpg"
     c3.save(p3, quality=94)
     outputs.append({"style": "Triple Collage", "filename": p3.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p3.name}", "path": str(p3)})
@@ -296,8 +315,8 @@ def _render_5_thumbnails(
     d4 = ImageDraw.Draw(c4)
     d4.rounded_rectangle((46, 44, 620, 114), radius=20, fill=(15, 23, 42))
     _draw_text_with_outline(d4, (70, 56), f"LOC: {location_badge[:22].upper()}", font_pill, fill=(56, 189, 248), stroke_width=2)
-    _draw_text_with_outline(d4, (48, 520), hook_top[:24], font_big, fill=(255, 255, 255), stroke_width=7)
-    _draw_text_with_outline(d4, (50, 620), hook_sub[:32], font_med, fill=(255, 214, 10), stroke_width=5)
+    _draw_text_with_outline(d4, (48, 520), hook_top_fit, font_big, fill=(255, 255, 255), stroke_width=7)
+    _draw_text_with_outline(d4, (50, 620), hook_sub[:36], font_med, fill=(255, 214, 10), stroke_width=5)
     p4 = THUMB_DIR / "YT_THUMB_04_LOCATION_HERO.jpg"
     c4.save(p4, quality=94)
     outputs.append({"style": "Location Hero", "filename": p4.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p4.name}", "path": str(p4)})
@@ -311,8 +330,8 @@ def _render_5_thumbnails(
     d5 = ImageDraw.Draw(c5)
     d5.rectangle((634, 0, 646, H), fill=(255, 255, 255))
     _draw_text_with_outline(d5, (48, 46), "@FULLONTHROTTLE", font_pill, fill=(255, 224, 30), stroke_width=3)
-    _draw_text_with_outline(d5, (48, 520), hook_top[:24], font_big, fill=(255, 224, 30), stroke_width=7)
-    _draw_text_with_outline(d5, (50, 620), hook_sub[:32], font_med, fill=(255, 255, 255), stroke_width=5)
+    _draw_text_with_outline(d5, (48, 520), hook_top_fit, font_big, fill=(255, 224, 30), stroke_width=7)
+    _draw_text_with_outline(d5, (50, 620), hook_sub[:36], font_med, fill=(255, 255, 255), stroke_width=5)
     p5 = THUMB_DIR / "YT_THUMB_05_EDITORIAL_SPLIT.jpg"
     c5.save(p5, quality=94)
     outputs.append({"style": "Editorial Split", "filename": p5.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p5.name}", "path": str(p5)})
