@@ -1794,9 +1794,6 @@ async def export_stage3_excel():
         return f"{int(m):02d}:{rem:05.2f}"
 
     wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Stage 3 Cut Review"
-
     headers = [
         "#",
         "Category",
@@ -1809,27 +1806,40 @@ async def export_stage3_excel():
         "Kept Sentence / Best Take",
         "Reason / Recommendation",
     ]
-    ws.append(headers)
-
     hdr_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     hdr_font = Font(color="FFFFFF", bold=True, size=11)
-    for col_idx in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.fill = hdr_fill
-        cell.font = hdr_font
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    ws.row_dimensions[1].height = 28
-    ws.freeze_panes = "A2"
-
     fills = {
         "Retake": PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"),
         "Filler": PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid"),
         "Silence (>1s)": PatternFill(start_color="EDE9FE", end_color="EDE9FE", fill_type="solid"),
     }
+    widths = [5, 14, 24, 10, 10, 12, 46, 30, 44, 38]
 
-    rows = []
-    for r in retakes:
-        rows.append((
+    def _populate_sheet(ws, sheet_title: str, sheet_rows: list):
+        ws.title = sheet_title
+        ws.append(headers)
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = hdr_fill
+            cell.font = hdr_font
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws.row_dimensions[1].height = 28
+        ws.freeze_panes = "A2"
+        sheet_rows.sort(key=lambda x: (x[1].lower(), x[2]))
+        for idx, (cat, cname, st, en, dur, full_l, cut_t, kept_t, reason) in enumerate(sheet_rows, 1):
+            ws.append([idx, cat, cname, _fmt_sec(st), _fmt_sec(en), dur, full_l, cut_t, kept_t, reason])
+            r_num = idx + 1
+            cat_cell = ws.cell(row=r_num, column=2)
+            if cat in fills:
+                cat_cell.fill = fills[cat]
+                cat_cell.font = Font(bold=True)
+            for c_i in range(1, len(headers) + 1):
+                ws.cell(row=r_num, column=c_i).alignment = Alignment(vertical="top", wrap_text=True)
+        for i, w in enumerate(widths, 1):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+    retake_rows = [
+        (
             "Retake",
             r.get("clip_name", ""),
             float(r.get("start", 0.0)),
@@ -1839,11 +1849,12 @@ async def export_stage3_excel():
             r.get("cut_text", r.get("reason", "")),
             r.get("kept_text", ""),
             f"{r.get('reason', '')} — {r.get('recommendation', '')}".strip(" —"),
-        ))
-    for fs in fill_sil:
-        cat = "Filler" if fs.get("type") == "filler_word" else "Silence (>1s)"
-        rows.append((
-            cat,
+        )
+        for r in retakes
+    ]
+    filler_rows = [
+        (
+            "Filler",
             fs.get("clip_name", ""),
             float(fs.get("start", 0.0)),
             float(fs.get("end", 0.0)),
@@ -1852,23 +1863,27 @@ async def export_stage3_excel():
             fs.get("cut_text", fs.get("word", "") or fs.get("reason", "")),
             fs.get("kept_text", ""),
             fs.get("reason", "Auto-trim with 80ms/60ms smooth transition"),
-        ))
+        )
+        for fs in fill_sil if fs.get("type") == "filler_word"
+    ]
+    silence_rows = [
+        (
+            "Silence (>1s)",
+            fs.get("clip_name", ""),
+            float(fs.get("start", 0.0)),
+            float(fs.get("end", 0.0)),
+            round(float(fs.get("duration", 0.0)), 2),
+            fs.get("full_line", ""),
+            fs.get("cut_text", "[silence >1s]"),
+            fs.get("kept_text", ""),
+            fs.get("reason", "Auto-trim with 80ms/60ms smooth transition"),
+        )
+        for fs in fill_sil if fs.get("type") != "filler_word"
+    ]
 
-    rows.sort(key=lambda x: (x[1].lower(), x[2]))
-
-    for idx, (cat, cname, st, en, dur, full_l, cut_t, kept_t, reason) in enumerate(rows, 1):
-        ws.append([idx, cat, cname, _fmt_sec(st), _fmt_sec(en), dur, full_l, cut_t, kept_t, reason])
-        r_num = idx + 1
-        cat_cell = ws.cell(row=r_num, column=2)
-        if cat in fills:
-            cat_cell.fill = fills[cat]
-            cat_cell.font = Font(bold=True)
-        for c_i in range(1, len(headers) + 1):
-            ws.cell(row=r_num, column=c_i).alignment = Alignment(vertical="top", wrap_text=True)
-
-    widths = [5, 14, 24, 10, 10, 12, 46, 30, 44, 38]
-    for i, w in enumerate(widths, 1):
-        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+    _populate_sheet(wb.active, "Retakes", retake_rows)
+    _populate_sheet(wb.create_sheet(), "Fillers", filler_rows)
+    _populate_sheet(wb.create_sheet(), "Silences (>1s)", silence_rows)
 
     out_path = FINAL_EXPORT_DIR / "STAGE3_CUT_REVIEW.xlsx"
     out_path.parent.mkdir(parents=True, exist_ok=True)

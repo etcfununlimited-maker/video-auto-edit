@@ -3106,20 +3106,46 @@ async function generateAutoPlannedVideoCollages() {
 }
 
 // ---------------- STAGE 3 RETAKE & FILLER REVIEW GATE ----------------
+function switchStage3Tab(tabName) {
+    const tabs = [
+        { key: "retakes", btn: "s3-tab-retakes", list: "s3-retakes-list", color: "#fbbf24", border: "#f59e0b", bg: "rgba(245, 158, 11, 0.18)" },
+        { key: "fillers", btn: "s3-tab-fillers", list: "s3-fillers-list", color: "#38bdf8", border: "#38bdf8", bg: "rgba(56, 189, 248, 0.18)" },
+        { key: "silences", btn: "s3-tab-silences", list: "s3-silences-list", color: "#a78bfa", border: "#8b5cf6", bg: "rgba(139, 92, 246, 0.18)" },
+    ];
+    tabs.forEach(t => {
+        const bEl = document.getElementById(t.btn);
+        const lEl = document.getElementById(t.list);
+        const active = (t.key === tabName);
+        if (lEl) lEl.style.display = active ? "flex" : "none";
+        if (bEl) {
+            bEl.style.borderColor = active ? t.border : "";
+            bEl.style.background = active ? t.bg : "";
+            bEl.style.color = active ? t.color : "";
+        }
+    });
+}
+
 function showStage3RetakeModal(data) {
     const modal = document.getElementById("stage3-retake-modal");
     if (!modal) return;
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
-    setTxt("s3-retakes-count", data.retakes_count || 0);
-    setTxt("s3-fillers-count", data.fillers_count || 0);
-    setTxt("s3-silences-count", data.silences_gt1s_count || 0);
+    const retakes = data.retakes || [];
+    const fillSil = data.fillers_and_silences || [];
+    const fillers = fillSil.filter(x => x.type === "filler_word");
+    const silences = fillSil.filter(x => x.type !== "filler_word");
+
+    setTxt("s3-retakes-count", data.retakes_count || retakes.length || 0);
+    setTxt("s3-fillers-count", data.fillers_count || fillers.length || 0);
+    setTxt("s3-silences-count", data.silences_gt1s_count || silences.length || 0);
     setTxt("s3-saved-sec", `${data.total_saved_sec || 0}s`);
+    setTxt("s3-tab-retakes-cnt", retakes.length);
+    setTxt("s3-tab-fillers-cnt", fillers.length);
+    setTxt("s3-tab-silences-cnt", silences.length);
 
     const listEl = document.getElementById("s3-retakes-list");
     if (listEl) {
-        const retakes = data.retakes || [];
         if (retakes.length === 0) {
-            listEl.innerHTML = `<div style="padding: 14px; background: rgba(15,23,42,0.65); border-radius: 8px; color: #94a3b8; font-size: 12.5px; text-align: center;">No repeated retakes detected — fillers &amp; &gt;1s silences are ready for smooth trimming!</div>`;
+            listEl.innerHTML = `<div style="padding: 14px; background: rgba(15,23,42,0.65); border-radius: 8px; color: #94a3b8; font-size: 12.5px; text-align: center;">No repeated retakes detected!</div>`;
         } else {
             listEl.innerHTML = retakes.map(r => `
                 <label style="display: flex; align-items: flex-start; gap: 10px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 10px 12px; cursor: pointer;">
@@ -3139,6 +3165,30 @@ function showStage3RetakeModal(data) {
             `).join("");
         }
     }
+
+    const renderReadOnlyCards = (elId, arr, borderCss, emptyMsg, badgeColor) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (!arr.length) {
+            el.innerHTML = `<div style="padding: 14px; background: rgba(15,23,42,0.65); border-radius: 8px; color: #94a3b8; font-size: 12.5px; text-align: center;">${emptyMsg}</div>`;
+            return;
+        }
+        el.innerHTML = arr.map(x => `
+            <div style="background: rgba(30, 41, 59, 0.75); border: 1px solid ${borderCss}; border-radius: 8px; padding: 10px 12px; font-size: 12.5px;">
+                <div style="display: flex; justify-content: space-between; color: #f8fafc; font-weight: 700;">
+                    <span style="color: ${badgeColor};">🎬 ${x.clip_name || ""} (${Number(x.start || 0).toFixed(1)}s – ${Number(x.end || 0).toFixed(1)}s)</span>
+                    <span style="color: #34d399;">-${Number(x.duration || 0).toFixed(1)}s</span>
+                </div>
+                ${x.full_line ? `<div style="color: #94a3b8; font-size: 11.5px; margin-top: 4px;"><strong>Full line:</strong> ${x.full_line}</div>` : ""}
+                ${x.cut_text ? `<div style="color: #fca5a5; font-size: 11.5px; margin-top: 2px;"><strong>Cut:</strong> ${x.cut_text}</div>` : ""}
+                ${x.kept_text ? `<div style="color: #86efac; font-size: 11.5px; margin-top: 2px;"><strong>Kept:</strong> ${x.kept_text}</div>` : ""}
+            </div>
+        `).join("");
+    };
+
+    renderReadOnlyCards("s3-fillers-list", fillers, "rgba(56, 189, 248, 0.35)", "No filler words detected!", "#38bdf8");
+    renderReadOnlyCards("s3-silences-list", silences, "rgba(139, 92, 246, 0.35)", "No silences >1s detected!", "#a78bfa");
+    switchStage3Tab("retakes");
     modal.style.display = "flex";
 }
 
