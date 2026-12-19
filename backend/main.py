@@ -1263,18 +1263,38 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             xml_filename = xml_path.name
             srt_filename = srt_path.name
 
+            # Generate YouTube Publish Pack (5 distinct thumbnails, 5 CTR titles, 1 description, hashtags)
+            from backend.pipeline.youtube_pack import generate_youtube_publish_pack
+            yt_vids = [c["path"] for c in xml_clips if Path(c.get("path", "")).suffix.lower() in SUPPORTED_VIDEO_EXTS]
+            yt_imgs = [c["path"] for c in xml_clips if Path(c.get("path", "")).suffix.lower() in SUPPORTED_IMAGE_EXTS]
+            yt_tr_text = " ".join(str(w.get("word", "")) for w in (current_project.get("surviving_words") or [])[:400])
+            yt_dur = float(current_project.get("metadata", {}).get("duration", 0.0) or 0.0)
+            yt_pack = await loop.run_in_executor(
+                None,
+                lambda: generate_youtube_publish_pack(
+                    video_paths=yt_vids,
+                    photo_paths=yt_imgs,
+                    title_text=xml_title_text,
+                    duration_sec=yt_dur,
+                    lower_thirds=lower_thirds_data,
+                    transcript_text=yt_tr_text,
+                )
+            )
+            current_project["youtube_pack"] = yt_pack
+
             # Update Grid 12 as completed
-            await update_grid("grid_render", "completed", 100, 0, 0, f"Exported Premiere Pro FCP-XML ({xml_filename}) & Subtitles ({srt_filename}) to final_export/", 0)
+            await update_grid("grid_render", "completed", 100, 0, 0, f"Exported Premiere Pro FCP-XML ({xml_filename}), Subtitles ({srt_filename}) & 5 YouTube Thumbnails to final_export/", 0)
 
             # Broadcast stage11_xml_ready event
             await broadcast_progress({
                 "type": "stage11_xml_ready",
                 "title": "Premiere Pro Project Ready!",
-                "message": "FCP-XML and SRT subtitles generated successfully! You can import them directly into Adobe Premiere Pro.",
+                "message": "FCP-XML, SRT subtitles, and 5-Thumbnail YouTube Publish Pack generated!",
                 "xml_url": f"/media_final/{xml_filename}",
                 "xml_filename": xml_filename,
                 "srt_url": f"/media_final/{srt_filename}",
                 "srt_filename": srt_filename,
+                "youtube_pack": yt_pack,
                 "export_dir": str(FINAL_EXPORT_DIR)
             })
 
@@ -1455,12 +1475,33 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
         meta_dur = current_project.get("metadata", {}).get("duration", 734.0) or 734.0
         dur_str = f"{int(meta_dur // 60)}m {int(meta_dur % 60)}s"
 
+        # Generate YouTube Publish Pack (5 distinct thumbnails, 5 CTR titles, 1 description, hashtags)
+        from backend.pipeline.youtube_pack import generate_youtube_publish_pack
+        yt_vids = [p for p in valid_files if Path(p).suffix.lower() in SUPPORTED_VIDEO_EXTS]
+        yt_imgs = [p for p in valid_files if Path(p).suffix.lower() in SUPPORTED_IMAGE_EXTS]
+        yt_tr_text = " ".join(str(w.get("word", "")) for w in (current_project.get("surviving_words") or [])[:400])
+        yt_title = current_project.get("settings", {}).get("title_text", "") or ""
+        yt_lts = current_project.get("lower_thirds_approved") or []
+        yt_pack = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: generate_youtube_publish_pack(
+                video_paths=yt_vids,
+                photo_paths=yt_imgs,
+                title_text=yt_title,
+                duration_sec=meta_dur,
+                lower_thirds=yt_lts,
+                transcript_text=yt_tr_text,
+            )
+        )
+        current_project["youtube_pack"] = yt_pack
+
         await broadcast_progress({
             "type": "master_ready",
             "master_url": current_project["master_url"],
             "filename": master_filename,
             "size_mb": f"{size_mb} MB",
-            "duration": dur_str
+            "duration": dur_str,
+            "youtube_pack": yt_pack,
         })
 
         await update_grid("grid_render", "completed", 100, 0, 0, f"Export complete: {master_filename} ({size_mb} MB) in final_export/", 0)
@@ -1494,6 +1535,16 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
         })
     finally:
         current_project["is_processing"] = False
+
+@app.get("/api/youtube-pack")
+async def get_youtube_pack():
+    """Returns the latest generated YouTube Publish Pack (5 thumbnails, 5 titles, description, hashtags)."""
+    if current_project.get("youtube_pack"):
+        return current_project["youtube_pack"]
+    pack_json = FINAL_EXPORT_DIR / "YOUTUBE_PUBLISH_PACK.json"
+    if pack_json.exists():
+        return json.loads(pack_json.read_text(encoding="utf-8"))
+    return {"thumbnails": [], "titles": [], "description": "", "hashtags": ""}
 
 class StartPipelinePayload(BaseModel):
     settings: Optional[dict] = None

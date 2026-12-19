@@ -321,12 +321,13 @@ def pre_render_xml_collages(
 
     collages_dir = FINAL_EXPORT_DIR / "COLLAGES"
     collages_dir.mkdir(parents=True, exist_ok=True)
-    # Always purge stale collages from previous vlogs so only current vlog photos appear
-    for old_c in collages_dir.glob("COLLAGE_*.mp4"):
-        try:
-            old_c.unlink()
-        except Exception:
-            pass
+    # Purge stale collages only when force_rerender=True so test/non-destructive exports preserve COLLAGES/
+    if force_rerender:
+        for old_c in collages_dir.glob("COLLAGE_*.mp4"):
+            try:
+                old_c.unlink()
+            except Exception:
+                pass
     proxies_dir = FINAL_EXPORT_DIR / "PHOTO_PROXIES"
     proxies_dir.mkdir(parents=True, exist_ok=True)
     photos_dir = FINAL_EXPORT_DIR / "PHOTOS"

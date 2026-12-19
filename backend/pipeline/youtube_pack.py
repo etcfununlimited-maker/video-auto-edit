@@ -1,0 +1,376 @@
+"""
+YouTube Publish Pack Generator (v4.13.4)
+Generates 5 distinct vlogger-centered 1280x720 YouTube thumbnails,
+5 CTR-friendly YouTube titles, 1 structured YouTube description,
+and ready-to-copy-and-paste hashtags for every 12-stage vlog export.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+from typing import Optional
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+FINAL_EXPORT_DIR = BASE_DIR / "final_export"
+THUMB_DIR = FINAL_EXPORT_DIR / "THUMBNAIL_CHOICES"
+
+_FACE_CASCADE: Optional[cv2.CascadeClassifier] = None
+
+
+def _get_face_cascade() -> Optional[cv2.CascadeClassifier]:
+    global _FACE_CASCADE
+    if _FACE_CASCADE is None:
+        xml_p = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+        if xml_p.exists():
+            _FACE_CASCADE = cv2.CascadeClassifier(str(xml_p))
+    return _FACE_CASCADE
+
+
+def _detect_face_center(img_bgr: np.ndarray) -> Optional[tuple[float, float, float]]:
+    """Return normalized (cx, cy, box_w_ratio) of the largest detected face, or None."""
+    cascade = _get_face_cascade()
+    if cascade is None or img_bgr is None or img_bgr.size == 0:
+        return None
+    h, w = img_bgr.shape[:2]
+    scale = min(1.0, 640.0 / max(w, h))
+    small = cv2.resize(img_bgr, (max(1, int(w * scale)), max(1, int(h * scale))))
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(28, 28))
+    if len(faces) == 0:
+        return None
+    fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
+    sh, sw = small.shape[:2]
+    return ((fx + fw / 2.0) / sw, (fy + fh / 2.0) / sh, fw / sw)
+
+
+def _crop_cover_centered(pil_img: Image.Image, target_w: int, target_h: int, face_norm: Optional[tuple[float, float, float]] = None) -> Image.Image:
+    """Resize & crop PIL image to (target_w, target_h) keeping detected face centered & never cut off."""
+    iw, ih = pil_img.size
+    if iw <= 0 or ih <= 0:
+        return Image.new("RGB", (target_w, target_h), (20, 24, 34))
+    scale = max(target_w / iw, target_h / ih)
+    nw, nh = max(target_w, int(round(iw * scale))), max(target_h, int(round(ih * scale)))
+    resized = pil_img.resize((nw, nh), Image.Resampling.LANCZOS)
+
+    cx_norm, cy_norm = (face_norm[0], face_norm[1]) if face_norm else (0.5, 0.42)
+    cx_px = int(cx_norm * nw)
+    cy_px = int(cy_norm * nh)
+    x0 = max(0, min(nw - target_w, cx_px - target_w // 2))
+    y0 = max(0, min(nh - target_h, cy_px - int(target_h * 0.42)))
+    return resized.crop((x0, y0, x0 + target_w, y0 + target_h))
+
+
+def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    candidates = [
+        r"C:\Windows\Fonts\impact.ttf" if bold else r"C:\Windows\Fonts\segoeui.ttf",
+        r"C:\Windows\Fonts\arialbd.ttf" if bold else r"C:\Windows\Fonts\arial.ttf",
+        r"C:\Windows\Fonts\seguibl.ttf" if bold else r"C:\Windows\Fonts\segoeui.ttf",
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                return ImageFont.truetype(p, size=size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def _draw_text_with_outline(
+    draw: ImageDraw.ImageDraw,
+    xy: tuple[int, int],
+    text: str,
+    font: ImageFont.ImageFont,
+    fill: tuple[int, int, int] = (255, 255, 255),
+    outline: tuple[int, int, int] = (10, 12, 18),
+    stroke_width: int = 5,
+) -> None:
+    draw.text(xy, text, font=font, fill=fill, stroke_width=stroke_width, stroke_fill=outline)
+
+
+def _sample_vlog_frames(video_paths: list[str], photo_paths: list[str], max_frames: int = 8) -> list[dict]:
+    """Sample sharp, diverse frames (preferring vlogger face frames + scenic frames) from current vlog."""
+    frames: list[dict] = []
+    # 1. Sample from video files evenly
+    vids = [p for p in video_paths if p and Path(p).exists()]
+    if vids:
+        step = max(1, len(vids) // max_frames)
+        picked_vids = vids[::step][:max_frames]
+        for vp in picked_vids:
+            cap = cv2.VideoCapture(str(vp))
+            if not cap.isOpened():
+                continue
+            fc = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            if fc > 0:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, int(fc * 0.45))
+            ok, bgr = cap.read()
+            cap.release()
+            if ok and bgr is not None:
+                face = _detect_face_center(bgr)
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                frames.append({
+                    "img": Image.fromarray(rgb),
+                    "face": face,
+                    "has_face": face is not None,
+                    "source": Path(vp).name,
+                })
+
+    # 2. Fallback / supplement with photos
+    for pp in photo_paths[:max(0, max_frames - len(frames) + 2)]:
+        if pp and Path(pp).exists():
+            try:
+                pil = Image.open(pp).convert("RGB")
+                bgr = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
+                face = _detect_face_center(bgr)
+                frames.append({"img": pil, "face": face, "has_face": face is not None, "source": Path(pp).name})
+            except Exception:
+                pass
+
+    if not frames:
+        placeholder = Image.new("RGB", (1280, 720), (24, 32, 48))
+        frames.append({"img": placeholder, "face": None, "has_face": False, "source": "placeholder"})
+    return frames
+
+
+def _extract_locations_and_keywords(
+    title_text: str,
+    lower_thirds: list[dict] | None,
+    transcript_text: str,
+) -> tuple[list[str], list[str]]:
+    locations: list[str] = []
+    seen_loc = set()
+    for lt in (lower_thirds or []):
+        loc = str(lt.get("location") or lt.get("text") or "").strip()
+        if loc and loc.lower() not in seen_loc and len(loc) <= 45:
+            seen_loc.add(loc.lower())
+            locations.append(loc)
+
+    # Also check title_text for route/places like "GORAKPUR TO SILIGURI"
+    for m in re.findall(r"\b([A-Z][A-Za-z]{2,}(?:\s+[A-Z][A-Za-z]{2,})?)\b", title_text or ""):
+        if m.upper() not in {"EP", "TO", "THE", "AND", "VLOG", "ROADTRIP", "DRIVE"} and m.lower() not in seen_loc:
+            seen_loc.add(m.lower())
+            locations.append(m.title())
+
+    keywords = []
+    low = (transcript_text or "").lower()
+    for kw in ["roadtrip", "highway", "tea garden", "safari", "border", "mountain", "dhaba", "hotel", "toll", "bridge", "sunrise", "sunset", "forest", "drive", "family"]:
+        if kw in low:
+            keywords.append(kw.title())
+    return locations[:6], keywords[:6]
+
+
+def _build_titles_desc_hashtags(
+    title_text: str,
+    duration_sec: float,
+    locations: list[str],
+    keywords: list[str],
+    lower_thirds: list[dict] | None,
+    transcript_text: str,
+) -> tuple[list[str], str, str]:
+    clean_base = re.sub(r"^EP\s*\d+\s*[:\-]?\s*", "", (title_text or "").strip(), flags=re.I).strip()
+    if not clean_base:
+        clean_base = " to ".join(locations[:2]) if len(locations) >= 2 else (locations[0] if locations else "Epic Indian Roadtrip")
+    clean_base_tc = clean_base.title()
+    loc_tag = locations[0] if locations else "India Highway"
+    mins = max(1, int(round(duration_sec / 60.0)))
+
+    titles = [
+        f"{clean_base_tc} | The Real Highway Story Nobody Tells You!",
+        f"We Drove {clean_base_tc} — Everything Changed At {loc_tag}!",
+        f"{clean_base_tc} ({mins} Min Full Vlog) | Scenic Roads, Pitstops & Real Moments",
+        f"DON'T Miss This On {clean_base_tc}! | Full On Throttle",
+        f"{clean_base_tc} — Worth The Drive? Honest Experience & Route Guide",
+    ]
+
+    # Build chapters from lower thirds
+    chapter_lines = ["00:00 Intro & Hit The Road"]
+    for lt in (lower_thirds or [])[:8]:
+        t_sec = float(lt.get("start_sec", lt.get("time_sec", 0.0)) or 0.0)
+        if t_sec > 5.0:
+            mm, ss = int(t_sec // 60), int(t_sec % 60)
+            lbl = str(lt.get("location") or lt.get("text") or "On The Way").strip()
+            chapter_lines.append(f"{mm:02d}:{ss:02d} {lbl}")
+
+    loc_summary = ", ".join(locations[:5]) if locations else clean_base_tc
+    chapters_block = "\n".join(chapter_lines)
+    description = (
+        f"Join us on {clean_base_tc}! From early morning highway miles to unforgettable pitstops around {loc_summary}, "
+        f"here is the complete unscripted journey with Full On Throttle.\n\n"
+        f"Chapters:\n{chapters_block}\n\n"
+        f"Subscribe & Follow Full On Throttle:\n"
+        f"- YouTube: https://www.youtube.com/@fullonthrottle\n"
+        f"- Instagram: https://www.instagram.com/full_on_throttle/\n\n"
+        f"If you enjoyed this {mins}-minute roadtrip vlog, hit LIKE, SHARE with your travel crew, and SUBSCRIBE for the next episode!"
+    )
+
+    # Ready-to-copy-and-paste hashtags
+    raw_tags = ["FullOnThrottle", "RoadTripIndia", "IndianVlogger", "HighwayVlog", "TravelIndia"]
+    for loc in locations[:5]:
+        tag = re.sub(r"[^A-Za-z0-9]", "", loc.title())
+        if tag and tag not in raw_tags:
+            raw_tags.append(tag)
+    for kw in keywords[:4]:
+        tag = re.sub(r"[^A-Za-z0-9]", "", kw.title())
+        if tag and tag not in raw_tags:
+            raw_tags.append(tag)
+    hashtags = " ".join(f"#{t}" for t in raw_tags[:12])
+    return titles, description, hashtags
+
+
+def _render_5_thumbnails(
+    frames: list[dict],
+    hook_top: str,
+    hook_sub: str,
+    location_badge: str,
+) -> list[dict]:
+    THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    W, H = 1280, 720
+
+    face_frames = [f for f in frames if f["has_face"]]
+    scenic_frames = [f for f in frames if not f["has_face"]]
+    hero_f = face_frames[0] if face_frames else frames[0]
+    alt_f = scenic_frames[0] if scenic_frames else frames[min(1, len(frames) - 1)]
+    f3 = frames[min(2, len(frames) - 1)]
+
+    font_big = _load_font(86, bold=True)
+    font_med = _load_font(54, bold=True)
+    font_pill = _load_font(36, bold=True)
+
+    outputs: list[dict] = []
+
+    # 1. V1 Diagonal Split
+    left = _crop_cover_centered(hero_f["img"], W, H, hero_f["face"])
+    right = _crop_cover_centered(alt_f["img"], W, H, alt_f["face"])
+    mask = Image.new("L", (W, H), 0)
+    mdraw = ImageDraw.Draw(mask)
+    mdraw.polygon([(int(W * 0.56), 0), (W, 0), (W, H), (int(W * 0.42), H)], fill=255)
+    c1 = Image.composite(right, left, mask)
+    d1 = ImageDraw.Draw(c1)
+    d1.line([(int(W * 0.56), 0), (int(W * 0.42), H)], fill=(255, 214, 10), width=10)
+    _draw_text_with_outline(d1, (48, 520), hook_top[:24], font_big, fill=(255, 224, 30), stroke_width=7)
+    _draw_text_with_outline(d1, (52, 620), hook_sub[:32], font_med, fill=(255, 255, 255), stroke_width=5)
+    p1 = THUMB_DIR / "YT_THUMB_01_DIAGONAL_SPLIT.jpg"
+    c1.save(p1, quality=94)
+    outputs.append({"style": "Diagonal Split", "filename": p1.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p1.name}", "path": str(p1)})
+
+    # 2. V2 Hero + Face-Centered Circular Inset + CTA Badge
+    c2 = _crop_cover_centered(alt_f["img"], W, H, alt_f["face"])
+    inset_sz = 300
+    inset_src = _crop_cover_centered(hero_f["img"], inset_sz, inset_sz, hero_f["face"])
+    circ_mask = Image.new("L", (inset_sz, inset_sz), 0)
+    ImageDraw.Draw(circ_mask).ellipse((0, 0, inset_sz - 1, inset_sz - 1), fill=255)
+    ix, iy = W - inset_sz - 45, H - inset_sz - 45
+    d2 = ImageDraw.Draw(c2)
+    d2.ellipse((ix - 8, iy - 8, ix + inset_sz + 8, iy + inset_sz + 8), fill=(255, 214, 10))
+    c2.paste(inset_src, (ix, iy), circ_mask)
+    d2.rounded_rectangle((42, 42, 460, 106), radius=18, fill=(220, 38, 38))
+    _draw_text_with_outline(d2, (64, 52), "FULL ON THROTTLE", font_pill, fill=(255, 255, 255), stroke_width=2)
+    _draw_text_with_outline(d2, (46, 515), hook_top[:22], font_big, fill=(255, 255, 255), stroke_width=7)
+    _draw_text_with_outline(d2, (48, 615), hook_sub[:28], font_med, fill=(255, 224, 30), stroke_width=5)
+    p2 = THUMB_DIR / "YT_THUMB_02_HERO_INSET_CTA.jpg"
+    c2.save(p2, quality=94)
+    outputs.append({"style": "Hero + Vlogger Inset", "filename": p2.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p2.name}", "path": str(p2)})
+
+    # 3. V3 Triple Collage (3 vertical panels, face-centered)
+    c3 = Image.new("RGB", (W, H), (14, 16, 22))
+    pw = (W - 24) // 3
+    for idx, fr in enumerate([hero_f, alt_f, f3]):
+        panel = _crop_cover_centered(fr["img"], pw, H, fr["face"])
+        c3.paste(panel, (idx * (pw + 12), 0))
+    d3 = ImageDraw.Draw(c3)
+    d3.rectangle((0, H - 175, W, H), fill=(12, 14, 20))
+    _draw_text_with_outline(d3, (50, H - 155), hook_top[:26], font_big, fill=(255, 224, 30), stroke_width=6)
+    _draw_text_with_outline(d3, (52, H - 68), hook_sub[:34], font_pill, fill=(255, 255, 255), stroke_width=3)
+    p3 = THUMB_DIR / "YT_THUMB_03_TRIPLE_COLLAGE.jpg"
+    c3.save(p3, quality=94)
+    outputs.append({"style": "Triple Collage", "filename": p3.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p3.name}", "path": str(p3)})
+
+    # 4. V4 Location Hero Spotlight
+    c4 = _crop_cover_centered(hero_f["img"], W, H, hero_f["face"])
+    d4 = ImageDraw.Draw(c4)
+    d4.rounded_rectangle((46, 44, 620, 114), radius=20, fill=(15, 23, 42))
+    _draw_text_with_outline(d4, (70, 56), f"LOC: {location_badge[:22].upper()}", font_pill, fill=(56, 189, 248), stroke_width=2)
+    _draw_text_with_outline(d4, (48, 520), hook_top[:24], font_big, fill=(255, 255, 255), stroke_width=7)
+    _draw_text_with_outline(d4, (50, 620), hook_sub[:32], font_med, fill=(255, 214, 10), stroke_width=5)
+    p4 = THUMB_DIR / "YT_THUMB_04_LOCATION_HERO.jpg"
+    c4.save(p4, quality=94)
+    outputs.append({"style": "Location Hero", "filename": p4.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p4.name}", "path": str(p4)})
+
+    # 5. V5 Editorial Split
+    c5 = Image.new("RGB", (W, H), (15, 18, 26))
+    left5 = _crop_cover_centered(hero_f["img"], 636, H, hero_f["face"])
+    right5 = _crop_cover_centered(alt_f["img"], 636, H, alt_f["face"])
+    c5.paste(left5, (0, 0))
+    c5.paste(right5, (644, 0))
+    d5 = ImageDraw.Draw(c5)
+    d5.rectangle((634, 0, 646, H), fill=(255, 255, 255))
+    _draw_text_with_outline(d5, (48, 46), "@FULLONTHROTTLE", font_pill, fill=(255, 224, 30), stroke_width=3)
+    _draw_text_with_outline(d5, (48, 520), hook_top[:24], font_big, fill=(255, 224, 30), stroke_width=7)
+    _draw_text_with_outline(d5, (50, 620), hook_sub[:32], font_med, fill=(255, 255, 255), stroke_width=5)
+    p5 = THUMB_DIR / "YT_THUMB_05_EDITORIAL_SPLIT.jpg"
+    c5.save(p5, quality=94)
+    outputs.append({"style": "Editorial Split", "filename": p5.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p5.name}", "path": str(p5)})
+
+    return outputs
+
+
+def generate_youtube_publish_pack(
+    video_paths: list[str],
+    photo_paths: list[str] | None = None,
+    title_text: str = "",
+    duration_sec: float = 0.0,
+    lower_thirds: list[dict] | None = None,
+    transcript_text: str = "",
+) -> dict:
+    """
+    Generate 5 distinct vlogger-centered YouTube thumbnails, 5 CTR-friendly titles,
+    1 structured description, and ready-to-copy-and-paste hashtags.
+    """
+    FINAL_EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    locations, keywords = _extract_locations_and_keywords(title_text, lower_thirds, transcript_text)
+    titles, description, hashtags = _build_titles_desc_hashtags(
+        title_text=title_text,
+        duration_sec=duration_sec,
+        locations=locations,
+        keywords=keywords,
+        lower_thirds=lower_thirds,
+        transcript_text=transcript_text,
+    )
+
+    frames = _sample_vlog_frames(video_paths, photo_paths or [])
+    hook_top = (title_text or (locations[0] if locations else "EPIC ROADTRIP")).upper().strip()
+    hook_sub = f"{locations[0].upper()} DRIVE" if locations else "FULL ON THROTTLE"
+    loc_badge = locations[0] if locations else "INDIA HIGHWAY"
+
+    thumbnails = _render_5_thumbnails(frames, hook_top=hook_top, hook_sub=hook_sub, location_badge=loc_badge)
+
+    pack = {
+        "thumbnails": thumbnails,
+        "titles": titles,
+        "description": description,
+        "hashtags": hashtags,
+        "pack_txt_url": "/media_final/YOUTUBE_PUBLISH_PACK.txt",
+    }
+
+    txt_lines = [
+        "=== 5 CTR-FRIENDLY YOUTUBE TITLES ===",
+        *[f"{i}. {t}" for i, t in enumerate(titles, 1)],
+        "",
+        "=== YOUTUBE DESCRIPTION ===",
+        description,
+        "",
+        "=== COPY-PASTE HASHTAGS ===",
+        hashtags,
+        "",
+        "=== 5 GENERATED THUMBNAILS (final_export/THUMBNAIL_CHOICES/) ===",
+        *[f"{i}. [{th['style']}] {th['path']}" for i, th in enumerate(thumbnails, 1)],
+    ]
+    (FINAL_EXPORT_DIR / "YOUTUBE_PUBLISH_PACK.txt").write_text("\n".join(txt_lines), encoding="utf-8")
+    (FINAL_EXPORT_DIR / "YOUTUBE_PUBLISH_PACK.json").write_text(json.dumps(pack, indent=2), encoding="utf-8")
+    return pack

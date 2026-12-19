@@ -3325,9 +3325,67 @@ function showStage11DecisionModal(data) {
     const modal = document.getElementById("stage11-decision-modal");
     if (modal) {
         modal.style.display = "flex";
+        if (data.youtube_pack && data.youtube_pack.thumbnails && data.youtube_pack.thumbnails.length) {
+            window._latestYoutubePack = data.youtube_pack;
+            let btn = document.getElementById("stage11-yt-pack-btn");
+            if (!btn) {
+                const body = modal.querySelector(".modal-body") || modal;
+                btn = document.createElement("button");
+                btn.id = "stage11-yt-pack-btn";
+                btn.className = "btn btn-primary";
+                btn.style.cssText = "margin-top:12px;width:100%;background:linear-gradient(135deg,#ef4444,#f59e0b);border:none;font-weight:700;";
+                btn.innerText = "📺 View 5 YouTube Thumbnails, 5 Titles, Description & Hashtags";
+                btn.onclick = () => showYoutubePublishPackModal(window._latestYoutubePack);
+                body.appendChild(btn);
+            }
+        }
         if (window.feather) feather.replace();
     }
 }
+
+function showYoutubePublishPackModal(pack) {
+    if (!pack) return;
+    let modal = document.getElementById("yt-publish-pack-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "yt-publish-pack-modal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(8,11,18,0.88);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;";
+        document.body.appendChild(modal);
+    }
+    const thumbsHtml = (pack.thumbnails || []).map((t, i) => `
+        <div style="background:#151b28;border:1px solid #2a3448;border-radius:10px;overflow:hidden;">
+            <img src="${t.url}?t=${Date.now()}" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" />
+            <div style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#e2e8f0;">
+                <span>#${i + 1} ${t.style}</span>
+                <a href="${t.url}" download="${t.filename}" style="color:#38bdf8;text-decoration:none;">Download</a>
+            </div>
+        </div>
+    `).join("");
+    const titlesHtml = (pack.titles || []).map((t, i) => `
+        <div style="display:flex;gap:8px;align-items:center;background:#151b28;padding:8px 10px;border-radius:8px;border:1px solid #273244;">
+            <span style="color:#facc15;font-weight:700;">${i + 1}.</span>
+            <span style="flex:1;color:#f8fafc;font-size:13px;">${t}</span>
+            <button onclick="navigator.clipboard.writeText(${JSON.stringify(t)});showToast('Title copied!','success')" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;">Copy</button>
+        </div>
+    `).join("");
+    modal.innerHTML = `
+        <div style="background:#0f141f;border:1px solid #2c384e;border-radius:14px;max-width:980px;width:100%;max-height:90vh;overflow:auto;padding:20px;color:#f1f5f9;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h2 style="margin:0;font-size:18px;">📺 YouTube Publish Pack (5 Thumbnails + CTR Titles + Description + Hashtags)</h2>
+                <button onclick="document.getElementById('yt-publish-pack-modal').style.display='none'" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;">Close</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">${thumbsHtml}</div>
+            <h3 style="margin:12px 0 8px;font-size:14px;color:#facc15;">5 CTR-Friendly Titles</h3>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">${titlesHtml}</div>
+            <h3 style="margin:12px 0 8px;font-size:14px;color:#38bdf8;">YouTube Description <button onclick="navigator.clipboard.writeText(document.getElementById('yt-pack-desc').value);showToast('Description copied!','success')" style="margin-left:8px;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12px;">Copy Description</button></h3>
+            <textarea id="yt-pack-desc" readonly style="width:100%;height:150px;background:#151b28;color:#e2e8f0;border:1px solid #273244;border-radius:8px;padding:10px;font-size:12px;">${pack.description || ""}</textarea>
+            <h3 style="margin:12px 0 8px;font-size:14px;color:#4ade80;">Ready-to-Copy Hashtags <button onclick="navigator.clipboard.writeText(document.getElementById('yt-pack-tags').value);showToast('Hashtags copied!','success')" style="margin-left:8px;background:#16a34a;color:#fff;border:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12px;">Copy Hashtags</button></h3>
+            <input id="yt-pack-tags" readonly value="${(pack.hashtags || "").replace(/"/g, '&quot;')}" style="width:100%;background:#151b28;color:#86efac;border:1px solid #273244;border-radius:8px;padding:10px;font-size:13px;" />
+        </div>
+    `;
+    modal.style.display = "flex";
+}
+window.showYoutubePublishPackModal = showYoutubePublishPackModal;
 
 function closeStage11DecisionModal() {
     const modal = document.getElementById("stage11-decision-modal");
@@ -3506,9 +3564,67 @@ function showStage11XmlReadyModal(data) {
             }
         }
         modal.style.display = "flex";
+        if (data.youtube_pack && data.youtube_pack.thumbnails && data.youtube_pack.thumbnails.length) {
+            window._latestYoutubePack = data.youtube_pack;
+            let btn = document.getElementById("stage11-yt-pack-btn");
+            if (!btn) {
+                const body = modal.querySelector(".modal-body") || modal;
+                btn = document.createElement("button");
+                btn.id = "stage11-yt-pack-btn";
+                btn.className = "btn btn-primary";
+                btn.style.cssText = "margin-top:12px;width:100%;background:linear-gradient(135deg,#ef4444,#f59e0b);border:none;font-weight:700;";
+                btn.innerText = "📺 View 5 YouTube Thumbnails, 5 Titles, Description & Hashtags";
+                btn.onclick = () => showYoutubePublishPackModal(window._latestYoutubePack);
+                body.appendChild(btn);
+            }
+        }
         if (window.feather) feather.replace();
     }
 }
+
+function showYoutubePublishPackModal(pack) {
+    if (!pack) return;
+    let modal = document.getElementById("yt-publish-pack-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "yt-publish-pack-modal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(8,11,18,0.88);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;";
+        document.body.appendChild(modal);
+    }
+    const thumbsHtml = (pack.thumbnails || []).map((t, i) => `
+        <div style="background:#151b28;border:1px solid #2a3448;border-radius:10px;overflow:hidden;">
+            <img src="${t.url}?t=${Date.now()}" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" />
+            <div style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#e2e8f0;">
+                <span>#${i + 1} ${t.style}</span>
+                <a href="${t.url}" download="${t.filename}" style="color:#38bdf8;text-decoration:none;">Download</a>
+            </div>
+        </div>
+    `).join("");
+    const titlesHtml = (pack.titles || []).map((t, i) => `
+        <div style="display:flex;gap:8px;align-items:center;background:#151b28;padding:8px 10px;border-radius:8px;border:1px solid #273244;">
+            <span style="color:#facc15;font-weight:700;">${i + 1}.</span>
+            <span style="flex:1;color:#f8fafc;font-size:13px;">${t}</span>
+            <button onclick="navigator.clipboard.writeText(${JSON.stringify(t)});showToast('Title copied!','success')" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;">Copy</button>
+        </div>
+    `).join("");
+    modal.innerHTML = `
+        <div style="background:#0f141f;border:1px solid #2c384e;border-radius:14px;max-width:980px;width:100%;max-height:90vh;overflow:auto;padding:20px;color:#f1f5f9;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h2 style="margin:0;font-size:18px;">📺 YouTube Publish Pack (5 Thumbnails + CTR Titles + Description + Hashtags)</h2>
+                <button onclick="document.getElementById('yt-publish-pack-modal').style.display='none'" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;">Close</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">${thumbsHtml}</div>
+            <h3 style="margin:12px 0 8px;font-size:14px;color:#facc15;">5 CTR-Friendly Titles</h3>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">${titlesHtml}</div>
+            <h3 style="margin:12px 0 8px;font-size:14px;color:#38bdf8;">YouTube Description <button onclick="navigator.clipboard.writeText(document.getElementById('yt-pack-desc').value);showToast('Description copied!','success')" style="margin-left:8px;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12px;">Copy Description</button></h3>
+            <textarea id="yt-pack-desc" readonly style="width:100%;height:150px;background:#151b28;color:#e2e8f0;border:1px solid #273244;border-radius:8px;padding:10px;font-size:12px;">${pack.description || ""}</textarea>
+            <h3 style="margin:12px 0 8px;font-size:14px;color:#4ade80;">Ready-to-Copy Hashtags <button onclick="navigator.clipboard.writeText(document.getElementById('yt-pack-tags').value);showToast('Hashtags copied!','success')" style="margin-left:8px;background:#16a34a;color:#fff;border:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12px;">Copy Hashtags</button></h3>
+            <input id="yt-pack-tags" readonly value="${(pack.hashtags || "").replace(/"/g, '&quot;')}" style="width:100%;background:#151b28;color:#86efac;border:1px solid #273244;border-radius:8px;padding:10px;font-size:13px;" />
+        </div>
+    `;
+    modal.style.display = "flex";
+}
+window.showYoutubePublishPackModal = showYoutubePublishPackModal;
 
 function closeStage11XmlReadyModal() {
     const modal = document.getElementById("stage11-xml-ready-modal");
