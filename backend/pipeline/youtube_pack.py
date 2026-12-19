@@ -158,8 +158,12 @@ def _extract_locations_and_keywords(
             locations.append(m.title())
 
     keywords = []
-    low = (transcript_text or "").lower()
-    for kw in ["roadtrip", "highway", "tea garden", "safari", "border", "mountain", "dhaba", "hotel", "toll", "bridge", "sunrise", "sunset", "forest", "drive", "family"]:
+    low = (transcript_text or "").lower() + " " + (title_text or "").lower()
+    for kw in [
+        "ramen", "korean", "k-town", "ktown", "vega mall", "mall", "noodles", "cooking",
+        "food", "shopping", "cafe", "tea garden", "safari", "roadtrip", "highway",
+        "border", "mountain", "dhaba", "hotel", "drive", "family",
+    ]:
         if kw in low:
             keywords.append(kw.title())
     return locations[:6], keywords[:6]
@@ -175,42 +179,58 @@ def _build_titles_desc_hashtags(
 ) -> tuple[list[str], str, str]:
     clean_base = re.sub(r"^EP\s*\d+\s*[:\-]?\s*", "", (title_text or "").strip(), flags=re.I).strip()
     if not clean_base:
-        clean_base = " to ".join(locations[:2]) if len(locations) >= 2 else (locations[0] if locations else "Epic Indian Roadtrip")
+        clean_base = " & ".join(locations[:2]) if len(locations) >= 2 else (locations[0] if locations else "Full On Throttle Vlog")
     clean_base_tc = clean_base.title()
-    loc_tag = locations[0] if locations else "India Highway"
+    loc_tag = locations[0] if locations else "Full On Throttle"
     mins = max(1, int(round(duration_sec / 60.0)))
+    is_roadtrip = any(k.lower() in {"roadtrip", "highway", "drive"} for k in keywords)
 
-    titles = [
-        f"{clean_base_tc} | The Real Highway Story Nobody Tells You!",
-        f"We Drove {clean_base_tc} — Everything Changed At {loc_tag}!",
-        f"{clean_base_tc} ({mins} Min Full Vlog) | Scenic Roads, Pitstops & Real Moments",
-        f"DON'T Miss This On {clean_base_tc}! | Full On Throttle",
-        f"{clean_base_tc} — Worth The Drive? Honest Experience & Route Guide",
-    ]
+    if is_roadtrip:
+        titles = [
+            f"{clean_base_tc} | The Real Highway Story Nobody Tells You!",
+            f"We Drove {clean_base_tc} — Everything Changed At {loc_tag}!",
+            f"{clean_base_tc} ({mins} Min Full Vlog) | Scenic Roads, Pitstops & Real Moments",
+            f"DON'T Miss This On {clean_base_tc}! | Full On Throttle",
+            f"{clean_base_tc} — Worth The Drive? Honest Experience & Route Guide",
+        ]
+    else:
+        titles = [
+            f"{clean_base_tc} | Our Honest Experience & Full Vlog!",
+            f"Exploring {loc_tag} & {clean_base_tc} — Was It Worth The Hype?",
+            f"{clean_base_tc} ({mins} Min Vlog) | Family Fun, Food & Real Moments",
+            f"DON'T Miss This At {loc_tag}! | {clean_base_tc}",
+            f"Inside {clean_base_tc} | Full On Throttle Vlog",
+        ]
 
     # Build chapters from lower thirds
-    chapter_lines = ["00:00 Intro & Hit The Road"]
+    chapter_lines = ["00:00 Intro"]
     for lt in (lower_thirds or [])[:8]:
         t_sec = float(lt.get("start_sec", lt.get("time_sec", 0.0)) or 0.0)
         if t_sec > 5.0:
             mm, ss = int(t_sec // 60), int(t_sec % 60)
-            lbl = str(lt.get("location") or lt.get("text") or "On The Way").strip()
+            lbl = str(lt.get("location") or lt.get("text") or "Highlight").strip()
             chapter_lines.append(f"{mm:02d}:{ss:02d} {lbl}")
 
     loc_summary = ", ".join(locations[:5]) if locations else clean_base_tc
     chapters_block = "\n".join(chapter_lines)
+    vibe_phrase = "unforgettable highway miles and pitstops" if is_roadtrip else "unfiltered moments, exploring, food, and fun"
     description = (
-        f"Join us on {clean_base_tc}! From early morning highway miles to unforgettable pitstops around {loc_summary}, "
-        f"here is the complete unscripted journey with Full On Throttle.\n\n"
+        f"Join us for {clean_base_tc}! From {vibe_phrase} around {loc_summary}, "
+        f"here is the complete unscripted vlog with Full On Throttle.\n\n"
         f"Chapters:\n{chapters_block}\n\n"
         f"Subscribe & Follow Full On Throttle:\n"
         f"- YouTube: https://www.youtube.com/@fullonthrottle\n"
         f"- Instagram: https://www.instagram.com/full_on_throttle/\n\n"
-        f"If you enjoyed this {mins}-minute roadtrip vlog, hit LIKE, SHARE with your travel crew, and SUBSCRIBE for the next episode!"
+        f"If you enjoyed this {mins}-minute vlog, hit LIKE, SHARE with your friends & family, and SUBSCRIBE for the next episode!"
     )
 
     # Ready-to-copy-and-paste hashtags
-    raw_tags = ["FullOnThrottle", "RoadTripIndia", "IndianVlogger", "HighwayVlog", "TravelIndia"]
+    base_tags = ["FullOnThrottle", "IndianVlogger", "DailyVlog", "FamilyVlog"]
+    if is_roadtrip:
+        base_tags.extend(["RoadTripIndia", "HighwayVlog", "TravelIndia"])
+    else:
+        base_tags.extend(["SiliguriVlog", "FoodVlog", "KoreanRamen", "WeekendVlog"])
+    raw_tags = list(base_tags)
     for loc in locations[:5]:
         tag = re.sub(r"[^A-Za-z0-9]", "", loc.title())
         if tag and tag not in raw_tags:
@@ -219,7 +239,7 @@ def _build_titles_desc_hashtags(
         tag = re.sub(r"[^A-Za-z0-9]", "", kw.title())
         if tag and tag not in raw_tags:
             raw_tags.append(tag)
-    hashtags = " ".join(f"#{t}" for t in raw_tags[:12])
+    hashtags = " ".join(f"#{t}" for t in raw_tags[:14])
     return titles, description, hashtags
 
 
@@ -363,9 +383,9 @@ def generate_youtube_publish_pack(
     )
 
     frames = _sample_vlog_frames(video_paths, photo_paths or [])
-    hook_top = (title_text or (locations[0] if locations else "EPIC ROADTRIP")).upper().strip()
-    hook_sub = f"{locations[0].upper()} DRIVE" if locations else "FULL ON THROTTLE"
-    loc_badge = locations[0] if locations else "INDIA HIGHWAY"
+    hook_top = (title_text or (locations[0] if locations else "FULL ON THROTTLE")).upper().strip()
+    hook_sub = f"{locations[0].upper()} VLOG" if locations else "FULL ON THROTTLE"
+    loc_badge = locations[0] if locations else "SILIGURI"
 
     thumbnails = _render_5_thumbnails(frames, hook_top=hook_top, hook_sub=hook_sub, location_badge=loc_badge)
 
