@@ -303,7 +303,7 @@ _EMOTION_KEYWORDS = {
 }
 
 
-def profile_music_library() -> List[dict]:
+def profile_music_library() -> list[dict]:
     """
     Analyzes every track in raw_input/MUSIC (BPM, RMS energy, and emotion category)
     and caches the profile in raw_input/MUSIC/.music_energy_cache.json.
@@ -395,7 +395,7 @@ def profile_music_library() -> List[dict]:
     return profiles
 
 
-def analyze_vlog_energy_blocks(v1_clips: list[dict], target_duration_sec: float, block_sec: float = 90.0) -> List[dict]:
+def analyze_vlog_energy_blocks(v1_clips: list[dict], target_duration_sec: float, block_sec: float = 90.0) -> list[dict]:
     """
     Divides the vlog timeline into ~90s chapters and scores each chapter's
     Speed (speech/cut pace), Emotion (spoken keywords), and Energy (0..1),
@@ -488,7 +488,7 @@ def build_emotion_matched_soundtrack_bed(
     v1_clips: list[dict],
     target_duration_sec: float,
     output_path: str = None,
-) -> tuple[str, List[dict]]:
+) -> tuple[str, list[dict]]:
     """
     Normalizes assigned tracks from raw_input/MUSIC/ to 48kHz stereo WAV, trims each
     chapter to its exact block duration, builds PREMIERE_SOUNDTRACK_BED.wav, and writes
