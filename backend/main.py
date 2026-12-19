@@ -1618,12 +1618,15 @@ async def reset_vlogs_endpoint():
     core Step 1-12 pipeline/frontend files.
     """
     import shutil
-    global active_cancellation_requested, stage3_paused, stage3_decision_payload, stage3_review_data, stage11_paused, stage11_decision
+    global active_cancellation_requested, stage3_paused, stage3_decision_payload, stage3_review_data, lt_paused, lt_decision_payload, lt_review_data, stage11_paused, stage11_decision
     stop_running_pipeline()
     await asyncio.sleep(0.15)
     stage3_paused = False
     stage3_decision_payload = None
     stage3_review_data = None
+    lt_paused = False
+    lt_decision_payload = None
+    lt_review_data = None
     stage11_paused = False
     stage11_decision = None
 
@@ -1654,11 +1657,11 @@ async def reset_vlogs_endpoint():
     _wipe_dir_contents(EXPORTS_DIR)
 
     # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, THUMBNAIL_CHOICES)
-    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL"]:
+    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL", "LOWER_THIRDS", "SOCIAL_CTA"]:
         _wipe_dir_contents(FINAL_EXPORT_DIR / gen_sub)
 
     # 3. Wipe top-level generated export files in final_export/
-    export_exts = {".mp4", ".mov", ".xml", ".srt", ".ass", ".wav", ".png", ".jpg"}
+    export_exts = {".mp4", ".mov", ".xml", ".srt", ".ass", ".wav", ".png", ".jpg", ".xlsx", ".csv", ".txt"}
     if FINAL_EXPORT_DIR.exists():
         for item in list(FINAL_EXPORT_DIR.iterdir()):
             if item.is_file() and item.suffix.lower() in export_exts:
