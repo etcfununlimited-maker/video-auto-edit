@@ -359,31 +359,132 @@ def _render_5_thumbnails(
     return outputs
 
 
+def learn_context_from_xml_and_srt(xml_path: Optional[Path] = None, srt_path: Optional[Path] = None) -> dict:
+    """
+    Self-learn timeline clips, duration, lower-third chapters, and spoken topics
+    directly from the generated Premiere Pro XML and CAPTIONS.srt.
+    """
+    import xml.etree.ElementTree as ET
+    from urllib.parse import unquote
+
+    ctx: dict = {
+        "video_paths": [],
+        "photo_paths": [],
+        "duration_sec": 0.0,
+        "lower_thirds": [],
+        "transcript_text": "",
+        "inferred_topic": "",
+    }
+    if xml_path and Path(xml_path).exists():
+        try:
+            root = ET.parse(xml_path).getroot()
+            tb = int(root.findtext("./sequence/rate/timebase") or 30)
+            seq_dur = int(root.findtext("./sequence/duration") or 0)
+            if seq_dur > 0 and tb > 0:
+                ctx["duration_sec"] = seq_dur / tb
+
+            seen_paths = set()
+            tracks = root.findall("./sequence/media/video/track")
+            # Track V1: surviving timeline clips
+            if tracks:
+                for ci in tracks[0].findall("clipitem"):
+                    pu = ci.findtext("./file/pathurl") or ""
+                    if pu.startswith("file://localhost/"):
+                        local_p = unquote(pu[len("file://localhost/"):])
+                        if local_p not in seen_paths and Path(local_p).exists():
+                            seen_paths.add(local_p)
+                            ext = Path(local_p).suffix.lower()
+                            if ext in {".jpg", ".jpeg", ".png", ".webp"}:
+                                ctx["photo_paths"].append(local_p)
+                            else:
+                                ctx["video_paths"].append(local_p)
+
+            # Track V4+: LowerThirds with exact timeline timestamps
+            for tr in tracks[1:]:
+                for ci in tr.findall("clipitem"):
+                    name = (ci.findtext("name") or "").strip()
+                    if "lowerthird:" in name.lower():
+                        loc = name.split(":", 1)[1].strip()
+                        s_sec = int(ci.findtext("start") or 0) / max(1, tb)
+                        if loc:
+                            ctx["lower_thirds"].append({"start_sec": s_sec, "location": loc})
+        except Exception as ex:
+            print(f"[youtube_pack] XML self-learn notice: {ex}")
+
+    if srt_path and Path(srt_path).exists():
+        try:
+            raw_srt = Path(srt_path).read_text(encoding="utf-8", errors="ignore")
+            # Strip SRT index numbers and timestamps to get clean spoken text
+            spoken_lines = [
+                ln.strip() for ln in raw_srt.splitlines()
+                if ln.strip() and not ln.strip().isdigit() and "-->" not in ln
+            ]
+            ctx["transcript_text"] = " ".join(spoken_lines)
+        except Exception as ex:
+            print(f"[youtube_pack] SRT self-learn notice: {ex}")
+
+    # Infer topic phrases directly from spoken transcript when helpful
+    low = ctx["transcript_text"].lower()
+    topic_hits = []
+    for phrase, label in [
+        ("vega mall", "Vega Mall"),
+        ("k-town", "K-Town"),
+        ("k town", "K-Town"),
+        ("ktown", "K-Town"),
+        ("ramen", "Making Ramen"),
+        ("korean", "Korean Food"),
+        ("tea garden", "Tea Garden"),
+        ("safari", "Safari"),
+        ("siliguri", "Siliguri"),
+    ]:
+        if phrase in low and label not in topic_hits:
+            topic_hits.append(label)
+    if topic_hits:
+        ctx["inferred_topic"] = ", ".join(topic_hits[:3])
+
+    return ctx
+
+
 def generate_youtube_publish_pack(
-    video_paths: list[str],
+    video_paths: list[str] | None = None,
     photo_paths: list[str] | None = None,
     title_text: str = "",
     duration_sec: float = 0.0,
     lower_thirds: list[dict] | None = None,
     transcript_text: str = "",
+    xml_path: Optional[Path | str] = None,
+    srt_path: Optional[Path | str] = None,
 ) -> dict:
     """
-    Generate 5 distinct vlogger-centered YouTube thumbnails, 5 CTR-friendly titles,
+    Self-learn from the generated Premiere Pro XML + SRT (when available) and generate
+    5 distinct vlogger-centered YouTube thumbnails, 5 CTR-friendly titles,
     1 structured description, and ready-to-copy-and-paste hashtags.
     """
     FINAL_EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    locations, keywords = _extract_locations_and_keywords(title_text, lower_thirds, transcript_text)
-    titles, description, hashtags = _build_titles_desc_hashtags(
-        title_text=title_text,
-        duration_sec=duration_sec,
-        locations=locations,
-        keywords=keywords,
-        lower_thirds=lower_thirds,
-        transcript_text=transcript_text,
+    learned = learn_context_from_xml_and_srt(
+        xml_path=Path(xml_path) if xml_path else (FINAL_EXPORT_DIR / "PREMIERE_PRO_PROJECT.xml" if (FINAL_EXPORT_DIR / "PREMIERE_PRO_PROJECT.xml").exists() else None),
+        srt_path=Path(srt_path) if srt_path else (FINAL_EXPORT_DIR / "CAPTIONS.srt" if (FINAL_EXPORT_DIR / "CAPTIONS.srt").exists() else None),
     )
 
-    frames = _sample_vlog_frames(video_paths, photo_paths or [])
-    hook_top = (title_text or (locations[0] if locations else "FULL ON THROTTLE")).upper().strip()
+    eff_videos = list(video_paths or []) or learned["video_paths"]
+    eff_photos = list(photo_paths or []) or learned["photo_paths"]
+    eff_duration = duration_sec if duration_sec > 0 else learned["duration_sec"]
+    eff_lts = list(lower_thirds or []) or learned["lower_thirds"]
+    eff_transcript = transcript_text or learned["transcript_text"]
+    eff_title = learned["inferred_topic"] or title_text
+
+    locations, keywords = _extract_locations_and_keywords(eff_title, eff_lts, eff_transcript)
+    titles, description, hashtags = _build_titles_desc_hashtags(
+        title_text=eff_title,
+        duration_sec=eff_duration,
+        locations=locations,
+        keywords=keywords,
+        lower_thirds=eff_lts,
+        transcript_text=eff_transcript,
+    )
+
+    frames = _sample_vlog_frames(eff_videos, eff_photos)
+    hook_top = (eff_title or (locations[0] if locations else "FULL ON THROTTLE")).upper().strip()
     hook_sub = f"{locations[0].upper()} VLOG" if locations else "FULL ON THROTTLE"
     loc_badge = locations[0] if locations else "SILIGURI"
 

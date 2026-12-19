@@ -1278,6 +1278,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     duration_sec=yt_dur,
                     lower_thirds=lower_thirds_data,
                     transcript_text=yt_tr_text,
+                    xml_path=xml_path,
+                    srt_path=srt_path,
                 )
             )
             current_project["youtube_pack"] = yt_pack
