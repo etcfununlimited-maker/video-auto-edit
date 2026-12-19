@@ -1540,7 +1540,7 @@
 
     <!-- Stage 3 Retake, Filler & Silence (>1s) Approval Modal -->
     <div class="completion-modal-backdrop" id="stage3-retake-modal" style="display: none; z-index: 99999;">
-        <div class="completion-modal-card" style="max-width: 720px; text-align: left;">
+        <div class="completion-modal-card" style="width: 96vw; max-width: 1400px; height: 92vh; max-height: 92vh; text-align: left; display: flex; flex-direction: column;">
             <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, transparent 70%);"></div>
             <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
                 <div style="width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #ef4444); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px;">✂️</div>
@@ -1587,11 +1587,11 @@
                 </div>
             </div>
 
-            <div id="s3-retakes-list" style="max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; padding-right: 4px;">
+            <div id="s3-retakes-list" style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; padding-right: 6px;">
             </div>
-            <div id="s3-fillers-list" style="max-height: 240px; overflow-y: auto; display: none; flex-direction: column; gap: 8px; margin-bottom: 18px; padding-right: 4px;">
+            <div id="s3-fillers-list" style="flex: 1; min-height: 0; overflow-y: auto; display: none; flex-direction: column; gap: 8px; margin-bottom: 14px; padding-right: 6px;">
             </div>
-            <div id="s3-silences-list" style="max-height: 240px; overflow-y: auto; display: none; flex-direction: column; gap: 8px; margin-bottom: 18px; padding-right: 4px;">
+            <div id="s3-silences-list" style="flex: 1; min-height: 0; overflow-y: auto; display: none; flex-direction: column; gap: 8px; margin-bottom: 14px; padding-right: 6px;">
             </div>
 
             <div style="display: flex; justify-content: flex-end; gap: 12px;">
