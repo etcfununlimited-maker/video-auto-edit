@@ -240,7 +240,16 @@ def _build_titles_desc_hashtags(
         if tag and tag not in raw_tags:
             raw_tags.append(tag)
     hashtags = " ".join(f"#{t}" for t in raw_tags[:14])
-    return titles, description, hashtags
+    # YouTube Studio Tags box requires comma-separated plain phrases (no #, <=30 chars each, <=500 total)
+    studio_tags_list = []
+    total_len = 0
+    for t in raw_tags:
+        spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", t).strip()[:30]
+        if spaced and (total_len + len(spaced) + 2) <= 490:
+            studio_tags_list.append(spaced)
+            total_len += len(spaced) + 2
+    youtube_tags = ", ".join(studio_tags_list)
+    return titles, description, hashtags, youtube_tags
 
 
 def _render_5_thumbnails(
@@ -474,7 +483,7 @@ def generate_youtube_publish_pack(
     eff_title = learned["inferred_topic"] or title_text
 
     locations, keywords = _extract_locations_and_keywords(eff_title, eff_lts, eff_transcript)
-    titles, description, hashtags = _build_titles_desc_hashtags(
+    titles, description, hashtags, youtube_tags = _build_titles_desc_hashtags(
         title_text=eff_title,
         duration_sec=eff_duration,
         locations=locations,
@@ -495,6 +504,7 @@ def generate_youtube_publish_pack(
         "titles": titles,
         "description": description,
         "hashtags": hashtags,
+        "youtube_tags": youtube_tags,
         "pack_txt_url": "/media_final/YOUTUBE_PUBLISH_PACK.txt",
     }
 
@@ -505,8 +515,11 @@ def generate_youtube_publish_pack(
         "=== YOUTUBE DESCRIPTION ===",
         description,
         "",
-        "=== COPY-PASTE HASHTAGS ===",
+        "=== DESCRIPTION HASHTAGS (#tags) ===",
         hashtags,
+        "",
+        "=== YOUTUBE STUDIO TAGS BOX (COMMA-SEPARATED, READY TO PASTE) ===",
+        youtube_tags,
         "",
         "=== 5 GENERATED THUMBNAILS (final_export/THUMBNAIL_CHOICES/) ===",
         *[f"{i}. [{th['style']}] {th['path']}" for i, th in enumerate(thumbnails, 1)],
