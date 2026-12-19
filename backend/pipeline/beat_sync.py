@@ -286,3 +286,269 @@ def mix_with_auto_ducking(
 
     subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     return str(output_path)
+
+
+_TRACK_MOOD_HINTS = {
+    "calm": ("life_of_riley", "parasail", "watch_it_glow", "airport_lounge", "clean_soul", "somewhere_sunny", "lilac", "love_me"),
+    "road_groove": ("world_map", "open_highway", "carpe_diem", "stalling", "marvin", "our_distance", "bossa", "daily_beetle"),
+    "upbeat": ("funkorama", "protofunk", "werq", "carefree", "upbeat", "groove", "sunset_strut", "get_tough"),
+    "high_energy": ("hot_heat", "heavy", "desert_brawl", "rock", "blast_off", "march", "fire_breather", "ruthless"),
+}
+
+_EMOTION_KEYWORDS = {
+    "calm": {"temple", "mandir", "peace", "calm", "morning", "sunrise", "tea", "garden", "sleep", "night", "hotel", "relax", "quiet"},
+    "road_groove": {"highway", "road", "drive", "driving", "ride", "way", "siliguri", "forbes", "ayodhya", "gorakhpur", "journey", "km", "view", "bridge"},
+    "upbeat": {"awesome", "fun", "good", "happy", "food", "eat", "enjoy", "friends", "collage", "laugh", "nice", "boba", "matcha", "safari"},
+    "high_energy": {"fast", "throttle", "speed", "tiger", "wow", "amazing", "rush", "heavy", "action", "crazy", "epic", "race", "boom"},
+}
+
+
+def profile_music_library() -> List[dict]:
+    """
+    Analyzes every track in raw_input/MUSIC (BPM, RMS energy, and emotion category)
+    and caches the profile in raw_input/MUSIC/.music_energy_cache.json.
+    """
+    import json
+    from backend.config import RAW_INPUT_DIR
+
+    tracks = get_available_soundtracks()
+    if not tracks:
+        return []
+
+    cache_path = RAW_INPUT_DIR / "MUSIC" / ".music_energy_cache.json"
+    cache = {}
+    if cache_path.exists():
+        try:
+            cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        except Exception:
+            cache = {}
+
+    profiles = []
+    dirty = False
+    for t in tracks:
+        key = f"{t.name}:{t.stat().st_size}"
+        if key in cache:
+            profiles.append({**cache[key], "path": str(t)})
+            continue
+
+        # Fast 30s sample probe via FFmpeg -> 16kHz mono float32 for RMS + onset pace
+        rms = 0.12
+        bpm = 105.0
+        try:
+            cmd = [FFMPEG_PATH, "-y", "-t", "30", "-i", str(t), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+            if res.stdout:
+                samples = np.frombuffer(res.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+                if len(samples) > 1600:
+                    rms = float(np.sqrt(np.mean(samples ** 2)))
+                    # Frame onset energy every 50ms -> estimate tempo
+                    hop = 800
+                    n_fr = len(samples) // hop
+                    env = np.sqrt(np.mean(samples[:n_fr * hop].reshape(n_fr, hop) ** 2, axis=1))
+                    diff = np.maximum(0.0, np.diff(env))
+                    peaks = int(np.sum(diff > (np.mean(diff) + 1.2 * np.std(diff))))
+                    dur_s = len(samples) / 16000.0
+                    est_bpm = (peaks / max(1.0, dur_s)) * 60.0
+                    while est_bpm > 155:
+                        est_bpm /= 2.0
+                    while est_bpm < 70 and est_bpm > 1:
+                        est_bpm *= 2.0
+                    bpm = round(float(est_bpm), 1)
+        except Exception:
+            pass
+
+        low_stem = t.stem.lower()
+        mood_cat = None
+        for cat, hints in _TRACK_MOOD_HINTS.items():
+            if any(h in low_stem for h in hints):
+                mood_cat = cat
+                break
+        if not mood_cat:
+            if rms >= 0.22 or bpm >= 128:
+                mood_cat = "high_energy"
+            elif rms >= 0.15 or bpm >= 112:
+                mood_cat = "upbeat"
+            elif rms >= 0.09:
+                mood_cat = "road_groove"
+            else:
+                mood_cat = "calm"
+
+        energy_score = round(min(1.0, (rms / 0.28) * 0.65 + ((bpm - 70.0) / 80.0) * 0.35), 3)
+        entry = {
+            "name": t.name,
+            "stem": t.stem,
+            "rms": round(rms, 4),
+            "bpm": bpm,
+            "energy": energy_score,
+            "category": mood_cat,
+        }
+        cache[key] = entry
+        profiles.append({**entry, "path": str(t)})
+        dirty = True
+
+    if dirty:
+        try:
+            cache_path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    return profiles
+
+
+def analyze_vlog_energy_blocks(v1_clips: list[dict], target_duration_sec: float, block_sec: float = 90.0) -> List[dict]:
+    """
+    Divides the vlog timeline into ~90s chapters and scores each chapter's
+    Speed (speech/cut pace), Emotion (spoken keywords), and Energy (0..1),
+    then assigns the best matching track from raw_input/MUSIC/.
+    """
+    profiles = profile_music_library()
+    if not profiles:
+        return []
+
+    total_dur = max(10.0, float(target_duration_sec or 60.0))
+    n_blocks = max(1, int(round(total_dur / max(45.0, block_sec))))
+    actual_block_sec = total_dur / n_blocks
+
+    # Map v1_clips onto timeline [start, end]
+    timeline_clips = []
+    cur_t = 0.0
+    for c in (v1_clips or []):
+        d = float(c.get("duration", 4.0) or 4.0)
+        timeline_clips.append((cur_t, cur_t + d, c))
+        cur_t += d
+
+    by_cat = {"calm": [], "road_groove": [], "upbeat": [], "high_energy": []}
+    for p in profiles:
+        by_cat.setdefault(p["category"], []).append(p)
+    for cat in by_cat:
+        by_cat[cat].sort(key=lambda x: x["energy"])
+
+    assignments = []
+    last_track_name = None
+
+    for b_idx in range(n_blocks):
+        b_start = b_idx * actual_block_sec
+        b_end = (b_idx + 1) * actual_block_sec
+        b_clips = [c for (cs, ce, c) in timeline_clips if ce > b_start and cs < b_end]
+
+        n_cuts = len(b_clips)
+        n_words = sum(len(c.get("words", []) or []) for c in b_clips)
+        words_per_sec = n_words / max(1.0, actual_block_sec)
+        cuts_per_min = n_cuts / max(0.25, actual_block_sec / 60.0)
+
+        # Speed score (0..1)
+        speed_score = min(1.0, (words_per_sec / 2.6) * 0.6 + (cuts_per_min / 14.0) * 0.4)
+
+        # Emotion keyword vote
+        cat_votes = {"calm": 0, "road_groove": 0, "upbeat": 0, "high_energy": 0}
+        for c in b_clips:
+            txt_words = {str(w.get("word") or w.get("text") or "").lower().strip(".,!?") for w in (c.get("words") or [])}
+            for cat, kws in _EMOTION_KEYWORDS.items():
+                cat_votes[cat] += len(txt_words & kws)
+
+        # Determine dominant emotion/energy bucket
+        best_kw_cat = max(cat_votes, key=cat_votes.get)
+        if cat_votes[best_kw_cat] >= 2:
+            chosen_cat = best_kw_cat
+        elif speed_score >= 0.72:
+            chosen_cat = "high_energy"
+        elif speed_score >= 0.46:
+            chosen_cat = "upbeat"
+        elif speed_score >= 0.22:
+            chosen_cat = "road_groove"
+        else:
+            chosen_cat = "calm"
+
+        # Pick track from chosen_cat (or nearest neighbor) without repeating last track
+        pool = list(by_cat.get(chosen_cat) or [])
+        if not pool:
+            pool = sorted(profiles, key=lambda x: abs(x["energy"] - speed_score))
+        candidates = [p for p in pool if p["name"] != last_track_name] or pool
+        picked = candidates[b_idx % len(candidates)]
+        last_track_name = picked["name"]
+
+        assignments.append({
+            "chapter": b_idx + 1,
+            "start_sec": round(b_start, 2),
+            "end_sec": round(b_end, 2),
+            "duration_sec": round(b_end - b_start, 2),
+            "speed_score": round(speed_score, 2),
+            "cuts_in_block": n_cuts,
+            "emotion": chosen_cat,
+            "track_name": picked["name"],
+            "track_path": picked["path"],
+            "track_bpm": picked["bpm"],
+            "track_energy": picked["energy"],
+        })
+
+    return assignments
+
+
+def build_emotion_matched_soundtrack_bed(
+    v1_clips: list[dict],
+    target_duration_sec: float,
+    output_path: str = None,
+) -> tuple[str, List[dict]]:
+    """
+    Normalizes assigned tracks from raw_input/MUSIC/ to 48kHz stereo WAV, trims each
+    chapter to its exact block duration, builds PREMIERE_SOUNDTRACK_BED.wav, and writes
+    final_export/MUSIC_ASSIGNMENT_LOG.txt.
+    """
+    from backend.config import FINAL_EXPORT_DIR
+
+    if not output_path:
+        output_path = str(FINAL_EXPORT_DIR / "PREMIERE_SOUNDTRACK_BED.wav")
+
+    assignments = analyze_vlog_energy_blocks(v1_clips, target_duration_sec, block_sec=90.0)
+    if not assignments:
+        return ("", [])
+
+    music_out_dir = FINAL_EXPORT_DIR / "MUSIC"
+    music_out_dir.mkdir(parents=True, exist_ok=True)
+
+    seg_wavs = []
+    for a in assignments:
+        seg_p = music_out_dir / f".tmp_chap_{a['chapter']:02d}_{Path(a['track_name']).stem}.wav"
+        cmd = [
+            FFMPEG_PATH, "-y",
+            "-stream_loop", "-1",
+            "-i", a["track_path"],
+            "-t", f"{a['duration_sec']:.3f}",
+            "-vn",
+            "-af", "afade=t=in:st=0:d=0.6,afade=t=out:st=" + f"{max(0.0, a['duration_sec']-0.8):.3f}:d=0.8",
+            "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+            str(seg_p),
+        ]
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        if seg_p.exists() and seg_p.stat().st_size > 0:
+            seg_wavs.append(seg_p)
+
+    if not seg_wavs:
+        return ("", assignments)
+
+    concat_txt = FINAL_EXPORT_DIR / ".tmp_emo_music_concat.txt"
+    concat_txt.write_text("\n".join([f"file '{str(w).replace(chr(92), '/')}'" for w in seg_wavs]) + "\n", encoding="utf-8")
+    subprocess.run(
+        [FFMPEG_PATH, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-t", f"{target_duration_sec:.3f}", "-c", "copy", str(output_path)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True
+    )
+    concat_txt.unlink(missing_ok=True)
+    for w in seg_wavs:
+        w.unlink(missing_ok=True)
+
+    # Write human-readable assignment log
+    log_p = FINAL_EXPORT_DIR / "MUSIC_ASSIGNMENT_LOG.txt"
+    lines = [
+        "AI AUTO VIDEO EDITOR — SPEED / EMOTION / ENERGY MUSIC ASSIGNMENT",
+        f"Source: raw_input/MUSIC/ ({len(profile_music_library())} tracks) | Chapters: {len(assignments)}",
+        "=" * 92,
+    ]
+    for a in assignments:
+        lines.append(
+            f"Ch {a['chapter']:02d} | {a['start_sec']:6.1f}s - {a['end_sec']:6.1f}s | "
+            f"Emotion={a['emotion']:<11} | Speed={a['speed_score']:.2f} | "
+            f"Track={a['track_name']} ({a['track_bpm']} BPM, E={a['track_energy']:.2f})"
+        )
+    log_p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return (str(output_path), assignments)
+

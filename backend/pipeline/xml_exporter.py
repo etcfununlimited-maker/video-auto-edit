@@ -76,13 +76,25 @@ def render_title_overlay_png(title_text: str, width: int = 1920, height: int = 1
     return str(output_path)
 
 
-def render_soundtrack_bed_wav(music_track_path: Path = None, target_duration_sec: float = 5311.0, output_path: str = None) -> str:
+def render_soundtrack_bed_wav(music_track_path: Path = None, target_duration_sec: float = 5311.0, output_path: str = None, v1_clips: list[dict] = None) -> str:
     """
-    Builds a rich, multi-movement soundtrack bed from at least 5 to 9 diverse music tracks.
-    Loops and weaves across distinct musical chapters with clean, broadcast-standard 48kHz Stereo WAV for Premiere Pro Track A2.
+    Builds an energy/emotion/speed-matched multi-movement soundtrack bed from all tracks in raw_input/MUSIC/.
+    Broadcast-standard 48kHz Stereo WAV for Premiere Pro Track A2.
     """
     if not output_path:
         output_path = str(FINAL_EXPORT_DIR / "PREMIERE_SOUNDTRACK_BED.wav")
+
+    try:
+        from backend.pipeline.beat_sync import build_emotion_matched_soundtrack_bed
+        bed_p, _ = build_emotion_matched_soundtrack_bed(
+            v1_clips=v1_clips or [],
+            target_duration_sec=target_duration_sec,
+            output_path=output_path,
+        )
+        if bed_p and Path(bed_p).exists() and Path(bed_p).stat().st_size > 0:
+            return bed_p
+    except Exception as e_emo:
+        print(f"[render_soundtrack_bed_wav] Emotion matcher fallback: {e_emo}")
 
     music_dir = FINAL_EXPORT_DIR / "MUSIC"
     music_dir.mkdir(parents=True, exist_ok=True)
@@ -1767,7 +1779,7 @@ def export_premiere_fcp_xml(
         ET.SubElement(track_a2, "locked").text = "FALSE"
 
         total_dur_sec = max(1.0, total_frames / float(fps))
-        soundtrack_wav_path = render_soundtrack_bed_wav(music_p, total_dur_sec)
+        soundtrack_wav_path = render_soundtrack_bed_wav(music_p, total_dur_sec, v1_clips=v1_clips)
 
         clipitem = ET.SubElement(track_a2, "clipitem", id="clipitem-a2-music-1")
         ET.SubElement(clipitem, "masterclipid").text = "masterclip-music-1"
