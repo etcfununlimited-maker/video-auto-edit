@@ -1251,7 +1251,8 @@ def export_premiere_fcp_xml(
         has_zero_speech = (c.get("word_count") is not None and int(c.get("word_count", 0)) == 0)
         is_muted = bool(c.get("muted", False)) or is_vcollage or has_zero_speech
         vol_pct = float(c.get("volume", 100))
-        denoise_pct = float(c.get("noise_suppression", 75))
+        # Roadside/ambient noise reduction preset: Premiere Reduce Noise 5.0, Rumble 3.0
+        denoise_pct = float(c.get("noise_suppression", 80))
         has_a1_link = (not is_photo and not bool(c.get("is_collage", False)))
         if has_a1_link:
             a1_counter += 1
