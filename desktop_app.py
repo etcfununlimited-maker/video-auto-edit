@@ -46,7 +46,7 @@ def start_server_thread():
     try:
         import uvicorn
         from backend.main import app
-        uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+        uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning")
     except Exception as e:
         print(f"[!] Server thread error: {e}")
 

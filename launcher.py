@@ -68,13 +68,13 @@ def main():
         time.sleep(3)
         return
 
-    print(f"[1/2] Starting Studio Server on 127.0.0.1:{PORT}...")
+    print(f"[1/2] Starting Studio Server on 0.0.0.0:{PORT} (LAN + localhost)...")
     threading.Thread(target=open_browser_when_ready, daemon=True).start()
 
     cmd = [
         sys.executable, "-m", "uvicorn",
         "backend.main:app",
-        "--host", "127.0.0.1",
+        "--host", "0.0.0.0",
         "--port", str(PORT),
         "--reload"
     ]
