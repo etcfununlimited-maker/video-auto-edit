@@ -26,21 +26,11 @@
             </div>
         </div>
         
-        <div class="nav-center" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;">
+        <div class="nav-center">
             <div class="system-status-pill">
                 <span class="status-dot"></span>
                 <span>NEURAL ENGINE ACTIVE</span>
             </div>
-            <div class="system-status-pill" title="Premiere Pro Audio Defaults (v4.14.0)" style="border-color: rgba(56,189,248,0.45); color: #7dd3fc;">
-                <span>A1 Noise 5.0 • Rumble 3.0 • A2 -10dB / -30.5dB</span>
-            </div>
-            <label class="system-status-pill" title="Stage 0 rea-video Creator Style Analyzer (VIDEO.md + report.html)" style="cursor:pointer;gap:6px;border-color:rgba(250,204,21,0.45);color:#fde047;">
-                <input type="checkbox" id="toggle-rea-video" onchange="toggleReaVideoSetting(this.checked)" style="cursor:pointer;accent-color:#facc15;" />
-                <span>rea-video Style Analyzer</span>
-            </label>
-            <button type="button" class="btn btn-secondary" onclick="showScarletPromptModal()" style="padding:6px 12px;font-size:12px;border-color:rgba(236,72,153,0.55);color:#f9a8d4;">
-                ✨ Scarlet Cut Box
-            </button>
         </div>
 
         <div class="nav-right">
@@ -99,6 +89,22 @@
             </button>
         </div>
     </header>
+    <div id="v414-feature-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 20px;background:#0b1220;border-bottom:1px solid rgba(56,189,248,0.22);font-size:12px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="padding:4px 10px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;font-weight:700;">
+                A1 Noise 5.0 • Rumble 3.0 • A2 -10dB / -30.5dB
+            </span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label title="Stage 0 rea-video Creator Style Analyzer (VIDEO.md + report.html)" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.45);color:#fde047;font-weight:700;cursor:pointer;">
+                <input type="checkbox" id="toggle-rea-video" onchange="toggleReaVideoSetting(this.checked)" style="cursor:pointer;accent-color:#facc15;" />
+                <span>rea-video Style Analyzer (Stage 0)</span>
+            </label>
+            <button type="button" class="btn btn-secondary" onclick="showScarletPromptModal()" style="padding:5px 14px;font-size:12px;font-weight:700;border-color:rgba(236,72,153,0.6);color:#f9a8d4;background:rgba(236,72,153,0.12);">
+                ✨ Scarlet Cut Box
+            </button>
+        </div>
+    </div>
 
     <!-- Studio Workspace Mode Switcher -->
     <nav class="studio-tabs-bar">
