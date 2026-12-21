@@ -154,7 +154,7 @@ fun OneUiStudioApp() {
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Studio v4.14.0 • One UI • Android 16",
+                text = "Studio v4.14.1 • One UI • Android 16",
                 fontSize = 13.sp,
                 color = OneUiBlue,
                 fontWeight = FontWeight.SemiBold

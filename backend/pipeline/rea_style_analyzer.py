@@ -78,14 +78,45 @@ def _format_ts(sec: float) -> str:
     return f"{mm:02d}:{ss:04.1f}"
 
 
+def _download_url_for_analysis(url: str, tmp_dir: Path) -> Path:
+    """Download a lightweight <=480p mp4 via yt-dlp into tmp_dir for fast style analysis."""
+    import sys
+    out_tmpl = str(tmp_dir / "ref_online.%(ext)s")
+    cmd = [
+        sys.executable, "-m", "yt_dlp",
+        "--no-playlist",
+        "-f", "best[height<=480][ext=mp4]/best[height<=480]/best",
+        "-o", out_tmpl,
+        url,
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    if res.returncode != 0:
+        raise RuntimeError(f"yt-dlp failed: {(res.stderr or res.stdout)[-300:]}")
+    files = sorted(tmp_dir.glob("ref_online.*"), key=lambda p: p.stat().st_size, reverse=True)
+    if not files:
+        raise RuntimeError("yt-dlp completed but no video file was created.")
+    return files[0]
+
+
 def analyze_reference_video(video_path: str, max_analyze_sec: float = 180.0) -> dict:
     """
-    Analyze a reference vlog video and write VIDEO.md + report.html to final_export/STYLE_REFERENCE/.
+    Analyze a reference vlog video (local file OR online YouTube/Shorts/Reel URL via yt-dlp)
+    and write VIDEO.md + report.html to final_export/STYLE_REFERENCE/.
     Returns structured pacing rules and file URLs.
     """
-    vp = Path(video_path)
-    if not vp.exists():
-        raise FileNotFoundError(f"Reference video not found: {video_path}")
+    import tempfile
+    import shutil
+
+    is_url = str(video_path).strip().lower().startswith(("http://", "https://"))
+    tmp_dir_obj: Optional[tempfile.TemporaryDirectory] = None
+    source_label = str(video_path).strip()
+    if is_url:
+        tmp_dir_obj = tempfile.TemporaryDirectory(prefix="rea_ref_")
+        vp = _download_url_for_analysis(source_label, Path(tmp_dir_obj.name))
+    else:
+        vp = Path(video_path)
+        if not vp.exists():
+            raise FileNotFoundError(f"Reference video not found: {video_path}")
 
     STYLE_REF_DIR.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(vp))
@@ -323,4 +354,9 @@ def analyze_reference_video(video_path: str, max_analyze_sec: float = 180.0) -> 
         "report_html_url": "/media_final/STYLE_REFERENCE/report.html",
     }
     (STYLE_REF_DIR / "rules.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
+    if tmp_dir_obj is not None:
+        try:
+            tmp_dir_obj.cleanup()
+        except Exception:
+            pass
     return result

@@ -631,7 +631,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     v_only = [f for f in valid_files if Path(f).suffix.lower() in SUPPORTED_VIDEO_EXTS]
                     if v_only:
                         ref_path = v_only[0]
-                if ref_path and Path(ref_path).exists():
+                if ref_path and (ref_path.lower().startswith(("http://", "https://")) or Path(ref_path).exists()):
                     try:
                         from backend.pipeline.rea_style_analyzer import analyze_reference_video
                         rea_rep = await asyncio.to_thread(analyze_reference_video, ref_path)

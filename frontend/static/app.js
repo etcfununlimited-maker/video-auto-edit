@@ -3690,8 +3690,8 @@ function showReaStyleGateModal(data) {
             <p style="font-size:14px;line-height:1.5;color:#cbd5e1;margin:0 0 14px;">
                 ${(data && data.message) || "Do you want to analyze a creator's vlog style and extract its pacing rules (cut pacing, shot types, audio rhythm, captions, and timecodes) and output VIDEO.md + report.html?"}
             </p>
-            <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">Optional reference video path (leave blank to use raw_input/REFERENCE/ or first clip):</label>
-            <input id="rea-ref-path-input" value="${defaultPath.replace(/"/g, '&quot;')}" placeholder="C:\\path\\to\\creator_reference.mp4" style="width:100%;box-sizing:border-box;background:#151b28;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:10px;font-size:13px;margin-bottom:16px;" />
+            <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">Reference YouTube/Shorts/Reel URL or local video path (leave blank to use first clip):</label>
+            <input id="rea-ref-path-input" value="${defaultPath.replace(/"/g, '&quot;')}" placeholder="https://www.youtube.com/watch?v=... or C:\\path\\to\\ref.mp4" style="width:100%;box-sizing:border-box;background:#151b28;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:10px;font-size:13px;margin-bottom:16px;" />
             <div style="display:flex;gap:12px;justify-content:flex-end;">
                 <button onclick="submitReaStyleDecision(false)" style="background:#334155;color:#fff;border:none;border-radius:10px;padding:10px 20px;font-weight:700;cursor:pointer;">No, Skip</button>
                 <button onclick="submitReaStyleDecision(true)" style="background:linear-gradient(135deg,#eab308,#f97316);color:#0f141f;border:none;border-radius:10px;padding:10px 20px;font-weight:800;cursor:pointer;">Yes, Analyze Style</button>
