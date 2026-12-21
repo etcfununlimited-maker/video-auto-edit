@@ -55,13 +55,13 @@
   },
   "text_behind_person": {
     "enabled": true,
-    "text": "DAY 1 DELHI TO ABU ROAD",
-    "font": "Montserrat",
+    "text": "EP 02 GORAKPUR TO SILIGURI ROADTRIP",
+    "font": "Anton",
     "size": 40,
-    "spread": 4,
+    "spread": 1,
     "color": "#FFFFFF",
     "neon_enabled": true,
-    "neon_color": "#00F2FE",
+    "neon_color": "#EC4899",
     "glow_radius": 24,
     "glow_intensity": 1.2,
     "position": "head",
@@ -69,8 +69,8 @@
     "opacity": 0.95
   },
   "audio_settings": {
-    "music_mood": "energetic_vlog",
-    "sacred_mode": false,
+    "music_mood": "sacred_temple",
+    "sacred_mode": true,
     "ducking_depth_pct": 75.0,
     "music_level_pct": 60.0,
     "denoise_pct": 90.0
