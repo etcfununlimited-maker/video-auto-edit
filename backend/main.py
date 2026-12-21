@@ -406,6 +406,11 @@ def get_workflow_grids():
 active_pipeline_task: Optional[asyncio.Task] = None
 active_cancellation_requested: bool = False
 
+# Stage 0 rea-video Style Reference Analyzer Gate Globals (v4.14.0)
+rea_style_paused: bool = False
+rea_style_decision: Optional[dict] = None
+rea_style_event: Optional[asyncio.Event] = None
+
 # Stage 0 (Pre-Stage-1) Dynamic Video Collage Count Gate Globals
 stage0_vc_paused: bool = False
 stage0_vc_decision: Optional[int] = None
@@ -597,6 +602,51 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             "elapsed_sec": 0,
             "is_processing": True
         })
+
+        # --- STAGE 0 rea-video STYLE REFERENCE GATE (only when ON toggle enabled) ---
+        if settings.get("rea_video_enabled", False):
+            global rea_style_paused, rea_style_decision, rea_style_event
+            rea_style_paused = True
+            rea_style_decision = None
+            rea_style_event = asyncio.Event()
+            ref_dir = RAW_INPUT_DIR / "REFERENCE"
+            ref_candidates = [str(p) for p in ref_dir.iterdir() if p.is_file()] if ref_dir.exists() else []
+            await broadcast_progress({
+                "type": "rea_style_review",
+                "message": "Do you want to analyze a creator's vlog style and extract its pacing rules (cut pacing, shot types, audio rhythm, captions, and timecodes) and output VIDEO.md + report.html?",
+                "reference_candidates": ref_candidates,
+            })
+            try:
+                await rea_style_event.wait()
+            except (asyncio.CancelledError, GeneratorExit):
+                rea_style_paused = False
+                raise
+            rea_style_paused = False
+            dec = rea_style_decision or {"analyze": False}
+            if dec.get("analyze", False):
+                ref_path = (dec.get("reference_path") or "").strip()
+                if not ref_path and ref_candidates:
+                    ref_path = ref_candidates[0]
+                if not ref_path and valid_files:
+                    v_only = [f for f in valid_files if Path(f).suffix.lower() in SUPPORTED_VIDEO_EXTS]
+                    if v_only:
+                        ref_path = v_only[0]
+                if ref_path and Path(ref_path).exists():
+                    try:
+                        from backend.pipeline.rea_style_analyzer import analyze_reference_video
+                        rea_rep = await asyncio.to_thread(analyze_reference_video, ref_path)
+                        current_project["rea_style_report"] = rea_rep
+                        await broadcast_progress({
+                            "type": "rea_style_ready",
+                            "rules": rea_rep["rules"],
+                            "video_md_url": rea_rep["video_md_url"],
+                            "report_html_url": rea_rep["report_html_url"],
+                        })
+                    except Exception as rea_err:
+                        print(f"[Stage 0 rea-video] Non-fatal notice: {rea_err}")
+            if active_cancellation_requested:
+                current_project["is_processing"] = False
+                return
 
         # --- PRE-STAGE-1 GATE: Analyze Full Vlog & Ask User for Video Collage Count (0 / 5 / 10 / 15 / 20) ---
         video_only_s0 = [
@@ -1804,6 +1854,89 @@ async def stage0_collage_decision_endpoint(payload: Stage0CollageDecisionPayload
 @app.get("/api/pipeline/stage0-status")
 async def get_stage0_status():
     return {"paused": stage0_vc_paused, "plan_data": stage0_vc_plan_data}
+
+# ----------------- STAGE 0 rea-video STYLE ANALYZER ENDPOINTS (v4.14.0) -----------------
+
+class ReaTogglePayload(BaseModel):
+    enabled: bool = False
+
+class ReaStyleDecisionPayload(BaseModel):
+    analyze: bool = False
+    reference_path: str = ""
+
+@app.post("/api/pipeline/rea-toggle")
+async def toggle_rea_video(payload: ReaTogglePayload):
+    current_project.setdefault("settings", {})["rea_video_enabled"] = bool(payload.enabled)
+    return {"status": "ok", "rea_video_enabled": bool(payload.enabled)}
+
+@app.get("/api/pipeline/rea-style-status")
+async def get_rea_style_status():
+    return {
+        "paused": rea_style_paused,
+        "rea_video_enabled": bool(current_project.get("settings", {}).get("rea_video_enabled", False)),
+        "report": current_project.get("rea_style_report"),
+    }
+
+@app.post("/api/pipeline/rea-style-decision")
+async def rea_style_decision_endpoint(payload: ReaStyleDecisionPayload):
+    global rea_style_paused, rea_style_decision, rea_style_event
+    if not rea_style_paused or rea_style_event is None:
+        return {"status": "error", "message": "Pipeline is not currently waiting at Stage 0 rea-video gate"}
+    rea_style_decision = {"analyze": bool(payload.analyze), "reference_path": payload.reference_path}
+    rea_style_event.set()
+    return {"status": "ok", **rea_style_decision}
+
+@app.post("/api/pipeline/rea-style-upload")
+async def upload_rea_reference(file: UploadFile = File(...)):
+    ref_dir = RAW_INPUT_DIR / "REFERENCE"
+    ref_dir.mkdir(parents=True, exist_ok=True)
+    dest = ref_dir / file.filename
+    with open(dest, "wb") as f:
+        f.write(await file.read())
+    return {"status": "uploaded", "filename": file.filename, "path": str(dest)}
+
+@app.get("/api/pipeline/rea-style-report")
+async def get_rea_style_report():
+    if current_project.get("rea_style_report"):
+        return current_project["rea_style_report"]
+    rules_p = FINAL_EXPORT_DIR / "STYLE_REFERENCE" / "rules.json"
+    if rules_p.exists():
+        return {
+            "rules": json.loads(rules_p.read_text(encoding="utf-8")),
+            "video_md_url": "/media_final/STYLE_REFERENCE/VIDEO.md",
+            "report_html_url": "/media_final/STYLE_REFERENCE/report.html",
+        }
+    return {"rules": None, "video_md_url": "", "report_html_url": ""}
+
+# ----------------- SCARLET NATURAL-LANGUAGE PROMPT EDITOR (v4.14.0) -----------------
+
+class ScarletPromptPayload(BaseModel):
+    prompt: str
+    mode: str = "trim"
+
+@app.post("/api/scarlet/prompt-cut")
+async def scarlet_prompt_cut(payload: ScarletPromptPayload):
+    from backend.pipeline.scarlet_prompt_editor import run_scarlet_prompt_edit
+    try:
+        res = await asyncio.to_thread(
+            run_scarlet_prompt_edit,
+            payload.prompt,
+            payload.mode,
+            FINAL_EXPORT_DIR / "CAPTIONS.srt",
+            current_project.get("surviving_words") or [],
+        )
+        return {"status": "ok", **res}
+    except Exception as ex:
+        raise HTTPException(status_code=400, detail=str(ex))
+
+@app.get("/api/scarlet/plans")
+async def get_scarlet_plans():
+    out = {}
+    for key, fn in [("trim", "SCARLET_PROMPT_CUTS.json"), ("reel_spinoff", "SHORTS_SPINOFF_PLAN.json")]:
+        p = FINAL_EXPORT_DIR / fn
+        if p.exists():
+            out[key] = json.loads(p.read_text(encoding="utf-8"))
+    return out
 
 # ----------------- STAGE 3 RETAKE & FILLER REVIEW ENDPOINTS -----------------
 

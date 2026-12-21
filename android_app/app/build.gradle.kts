@@ -12,8 +12,8 @@ android {
         applicationId = "com.anirban.autovideoeditor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41312
-        versionName = "4.13.12"
+        versionCode = 41400
+        versionName = "4.14.0"
     }
 
     buildTypes {

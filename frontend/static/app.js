@@ -214,6 +214,17 @@ function handleProgressUpdate(data) {
         return;
     }
 
+    if (data.type === "rea_style_review") {
+        showReaStyleGateModal(data);
+        return;
+    }
+
+    if (data.type === "rea_style_ready") {
+        showToast(`rea-video Style Analyzed! (${data.rules?.pacing_label || "Ready"})`, "success");
+        window._latestReaReport = data;
+        return;
+    }
+
     if (data.type === "stage11_xml_ready") {
         console.log("Premiere Pro XML + SRT generated successfully", data);
         closeStage11DecisionModal();
@@ -3648,6 +3659,130 @@ window.closeStage11ExportingModal = closeStage11ExportingModal;
 window.updateStage11ExportProgress = updateStage11ExportProgress;
 window.showStage11XmlReadyModal = showStage11XmlReadyModal;
 window.closeStage11XmlReadyModal = closeStage11XmlReadyModal;
+
+// ----------------- v4.14.0: rea-video Stage 0 Toggle & Yes/No Modal -----------------
+async function toggleReaVideoSetting(enabled) {
+    try {
+        await fetch("/api/pipeline/rea-toggle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: Boolean(enabled) }),
+        });
+        showToast(`rea-video Style Analyzer: ${enabled ? "ON" : "OFF"}`, "info");
+    } catch (e) {
+        showToast(`Toggle error: ${e.message}`, "error");
+    }
+}
+
+function showReaStyleGateModal(data) {
+    let modal = document.getElementById("rea-style-gate-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "rea-style-gate-modal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(8,11,18,0.88);display:flex;align-items:center;justify-content:center;padding:24px;";
+        document.body.appendChild(modal);
+    }
+    const candidates = (data && data.reference_candidates) || [];
+    const defaultPath = candidates[0] || "";
+    modal.innerHTML = `
+        <div style="background:#0f141f;border:1px solid #facc15;border-radius:16px;max-width:580px;width:100%;padding:24px;color:#f1f5f9;">
+            <h2 style="margin:0 0 8px;color:#fde047;font-size:19px;">🎬 Stage 0: rea-video Style Analyzer</h2>
+            <p style="font-size:14px;line-height:1.5;color:#cbd5e1;margin:0 0 14px;">
+                ${(data && data.message) || "Do you want to analyze a creator's vlog style and extract its pacing rules (cut pacing, shot types, audio rhythm, captions, and timecodes) and output VIDEO.md + report.html?"}
+            </p>
+            <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">Optional reference video path (leave blank to use raw_input/REFERENCE/ or first clip):</label>
+            <input id="rea-ref-path-input" value="${defaultPath.replace(/"/g, '&quot;')}" placeholder="C:\\path\\to\\creator_reference.mp4" style="width:100%;box-sizing:border-box;background:#151b28;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:10px;font-size:13px;margin-bottom:16px;" />
+            <div style="display:flex;gap:12px;justify-content:flex-end;">
+                <button onclick="submitReaStyleDecision(false)" style="background:#334155;color:#fff;border:none;border-radius:10px;padding:10px 20px;font-weight:700;cursor:pointer;">No, Skip</button>
+                <button onclick="submitReaStyleDecision(true)" style="background:linear-gradient(135deg,#eab308,#f97316);color:#0f141f;border:none;border-radius:10px;padding:10px 20px;font-weight:800;cursor:pointer;">Yes, Analyze Style</button>
+            </div>
+        </div>
+    `;
+    modal.style.display = "flex";
+}
+
+async function submitReaStyleDecision(analyze) {
+    const pathEl = document.getElementById("rea-ref-path-input");
+    const reference_path = pathEl ? pathEl.value.trim() : "";
+    const modal = document.getElementById("rea-style-gate-modal");
+    if (modal) modal.style.display = "none";
+    try {
+        await fetch("/api/pipeline/rea-style-decision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ analyze: Boolean(analyze), reference_path }),
+        });
+        showToast(analyze ? "Running rea-video style analysis..." : "Skipped rea-video analysis — continuing Stage 0", "info");
+    } catch (e) {
+        showToast(`rea-video decision error: ${e.message}`, "error");
+    }
+}
+
+// ----------------- v4.14.0: Scarlet Natural-Language Cut Box & Shorts Spin-Off -----------------
+function showScarletPromptModal() {
+    let modal = document.getElementById("scarlet-prompt-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "scarlet-prompt-modal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(8,11,18,0.88);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;";
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+        <div style="background:#0f141f;border:1px solid #ec4899;border-radius:16px;max-width:680px;width:100%;padding:22px;color:#f1f5f9;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <h2 style="margin:0;color:#f9a8d4;font-size:18px;">✨ Scarlet Natural-Language Cut Box & Shorts Spin-Off</h2>
+                <button onclick="document.getElementById('scarlet-prompt-modal').style.display='none'" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;">Close</button>
+            </div>
+            <p style="font-size:13px;color:#94a3b8;margin:0 0 10px;">
+                Type an instruction over your transcript — e.g., <i>"Cut the hotel price discussion"</i>, <i>"Keep only ramen & K-Town"</i>, or <i>"Build a 60s vertical Reel of ramen & Vega Mall"</i>.
+            </p>
+            <textarea id="scarlet-prompt-input" rows="3" placeholder="e.g., Cut the hotel price discussion..." style="width:100%;box-sizing:border-box;background:#151b28;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:10px;font-size:13px;margin-bottom:12px;"></textarea>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                <button onclick="runScarletPrompt('trim')" style="background:#db2777;color:#fff;border:none;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;">✂️ Find Cuts (Trim Pass)</button>
+                <button onclick="runScarletPrompt('reel_spinoff')" style="background:#2563eb;color:#fff;border:none;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;">📱 Build 9:16 Reel Spin-Off</button>
+            </div>
+            <pre id="scarlet-prompt-output" style="background:#090d16;border:1px solid #273244;border-radius:8px;padding:12px;font-size:12px;color:#e2e8f0;max-height:240px;overflow:auto;white-space:pre-wrap;">Ready — enter a prompt above.</pre>
+        </div>
+    `;
+    modal.style.display = "flex";
+}
+
+async function runScarletPrompt(mode) {
+    const inp = document.getElementById("scarlet-prompt-input");
+    const out = document.getElementById("scarlet-prompt-output");
+    const prompt = inp ? inp.value.trim() : "";
+    if (!prompt) { showToast("Enter a prompt first", "error"); return; }
+    if (out) out.innerText = "Running Scarlet prompt pass...";
+    try {
+        const res = await fetch("/api/scarlet/prompt-cut", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt, mode }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed");
+        const lines = [data.summary || "Done"];
+        if (data.cuts && data.cuts.length) {
+            lines.push("", "Matched segments:");
+            data.cuts.slice(0, 12).forEach(c => lines.push(`• [${c.start_sec}s–${c.end_sec}s] ${c.text}`));
+        }
+        if (data.segments && data.segments.length) {
+            lines.push("", "9:16 Reel segments:");
+            data.segments.slice(0, 12).forEach(s => lines.push(`• [${s.start_sec}s–${s.end_sec}s] ${s.text}`));
+        }
+        if (out) out.innerText = lines.join("\n");
+        showToast(data.summary || "Scarlet pass complete!", "success");
+    } catch (e) {
+        if (out) out.innerText = `Error: ${e.message}`;
+        showToast(`Scarlet error: ${e.message}`, "error");
+    }
+}
+
+window.toggleReaVideoSetting = toggleReaVideoSetting;
+window.showReaStyleGateModal = showReaStyleGateModal;
+window.submitReaStyleDecision = submitReaStyleDecision;
+window.showScarletPromptModal = showScarletPromptModal;
+window.runScarletPrompt = runScarletPrompt;
 
 
 
