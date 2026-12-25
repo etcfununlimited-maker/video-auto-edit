@@ -533,14 +533,6 @@ def pre_render_xml_vertical_ambient(
             c_item["original_width"] = width
             c_item["original_height"] = height
             updated_clips.append(c_item)
-
-            c_item["path"] = str(out_ambient_path)
-            c_item["name"] = ambient_filename
-            c_item["is_ambient_fill"] = True
-            c_item["original_path"] = str(p_obj)
-            c_item["original_width"] = w
-            c_item["original_height"] = h
-            updated_clips.append(c_item)
         else:
             updated_clips.append(c_item)
 
