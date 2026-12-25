@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ANIRBAN AUTOMATIONS | AUTO VIDEO EDITOR</title>
+    <!-- Fonts & Feather Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Montserrat:wght@800;900&family=Bebas+Neue&family=Anton&family=Outfit:wght@800;900&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/feather-icons"></script>
+    <link rel="stylesheet" href="/static/style.css?v=3.3.0">
+    <link rel="stylesheet" href="/static/premiere.css?v=3.3.0">
+    <link rel="stylesheet" href="/static/director.css?v=3.3.0">
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <header class="top-nav">
+        <div class="nav-left">
+            <div class="logo-badge">
+                <i data-feather="video"></i>
+            </div>
+            <div>
+                <h1 class="brand-title">ANIRBAN AUTOMATIONS</h1>
+                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.1.0 PREMIERE-PRO</span>
+            </div>
+        </div>
+        
+        <div class="nav-center">
+            <div class="system-status-pill">
+                <span class="status-dot"></span>
+                <span>NEURAL ENGINE ACTIVE</span>
+            </div>
+        </div>
+
+        <div class="nav-right">
+            <button class="btn btn-secondary" onclick="openRawFolder()">
+                <i data-feather="folder"></i> Raw Input Folder
+            </button>
+            <button class="btn btn-secondary" onclick="openExportFolder()">
+                <i data-feather="download-cloud"></i> Final Export Folder
+            </button>
+            <button class="btn btn-secondary" style="border-color: #ecc94b; color: #ecc94b; display: none;" onclick="generateGoProTeaser()">
+                <i data-feather="video"></i> GoPro 30s Teaser
+            </button>
+            <button class="btn btn-secondary" style="border-color: #38b2ac; color: #38b2ac; display: none;" onclick="generateDroneFootage()">
+                <i data-feather="navigation"></i> 4K Drone Reel
+            </button>
+            <button class="btn btn-secondary" style="border-color: #06b6d4; color: #22d3ee;" onclick="generateVertical916Reel()">
+                <i data-feather="smartphone"></i> 9:16 Vertical Reel
+            </button>
+            <button class="btn btn-secondary" style="border-color: #a855f7; color: #c084fc;" onclick="openHyperframesStudio()">
+                <i data-feather="layers"></i> HyperFrames (HTML/CSS/JS)
+            </button>
+            <button class="btn btn-secondary" style="border-color: #818cf8; color: #a5b4fc; display: none;" onclick="burnHyperframeToVideo()">
+                <i data-feather="film"></i> Burn Lower-Third into Vlog
+            </button>
+            <button class="btn btn-secondary" style="border-color: #f43f5e; color: #fda4af; font-weight: 700; display: none;" onclick="playShowcase50Master()" title="Play 2-Minute Master Showcase of all 50 Director Effects with Burned-In Titles">
+                <i data-feather="play-circle"></i> 50 Effects Showcase (2m)
+            </button>
+            <!-- Render Speed & Quality Mode Selector -->
+            <div class="render-mode-selector" style="display: inline-flex; align-items: center; background: #0b1329; border: 1px solid #334155; border-radius: 8px; padding: 2px 4px; gap: 4px;">
+                <button class="mode-toggle-btn active" id="btn-mode-fast" onclick="setRenderMode('fast_preview')" title="Fast 10-Min Preview Mode (540p Proxy @ 7.6x Speed) - Inspect full movie quickly" style="padding: 6px 12px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: none; background: #f59e0b; color: #000; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <i data-feather="fast-forward"></i> Fast Preview (&lt;10m)
+                </button>
+                <button class="mode-toggle-btn" id="btn-mode-full" onclick="setRenderMode('full')" title="Master Broadcast Quality (1080p CRF 17 High@L4.2 35Mbps)" style="padding: 6px 12px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: none; background: transparent; color: #94a3b8; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <i data-feather="award"></i> Full Master (1080p)
+                </button>
+            </div>
+
+            <button class="btn btn-secondary" id="btn-supervise-mix" onclick="runSupervisionPreview()" title="Quick 15s Supervise Mix: Preview Depth Title, Audio Ducking & Music Mood in 3s before 1hr export" style="border-color: #10b981; color: #34d399; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+                <i data-feather="eye"></i> 15s Supervise Mix
+            </button>
+
+            <button class="btn btn-secondary" id="btn-video-collages" onclick="openVideoCollageModal()" title="Create 20-Style Vlogger-Centered Video Collages">
+                <i data-feather="grid"></i> Video Collages (20)
+            </button>
+            <button class="btn btn-primary" id="btn-start-pipeline" onclick="startPipelineProcess()">
+                <i data-feather="zap"></i> Auto-Edit Master
+            </button>
+            <button class="btn btn-danger" id="btn-stop-pipeline" onclick="stopPipelineProcess()" title="Stop running pipeline immediately" style="display:none;">
+                <i data-feather="square"></i> Stop
+            </button>
+            <button class="btn btn-warning" id="btn-restart-pipeline" onclick="restartPipelineProcess()" title="Clear all old grids and restart pipeline from the beginning">
+                <i data-feather="rotate-ccw"></i> Restart
+            </button>
+            <button class="btn btn-danger" id="btn-reset-vlogs" onclick="resetVlogsProcess()" title="Delete all old vlog temp files, collages, proxies &amp; exports (preserves raw_input, MUSIC &amp; core Step 1-12 files)">
+                <i data-feather="trash-2"></i> Reset Vlogs
+            </button>
+        </div>
+    </header>
+    <div id="v414-feature-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 20px;background:#0b1220;border-bottom:1px solid rgba(56,189,248,0.22);font-size:12px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="padding:4px 10px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;font-weight:700;">
+                A1 Noise 5.0 • Rumble 3.0 • A2 -10dB / -30.5dB
+            </span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label title="Stage 0 rea-video Creator Style Analyzer (VIDEO.md + report.html)" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.45);color:#fde047;font-weight:700;cursor:pointer;">
+                <input type="checkbox" id="toggle-rea-video" onchange="toggleReaVideoSetting(this.checked)" style="cursor:pointer;accent-color:#facc15;" />
+                <span>rea-video Style Analyzer (Stage 0)</span>
+            </label>
+            <button type="button" class="btn btn-secondary" onclick="showScarletPromptModal()" style="padding:5px 14px;font-size:12px;font-weight:700;border-color:rgba(236,72,153,0.6);color:#f9a8d4;background:rgba(236,72,153,0.12);">
+                ✨ Scarlet Cut Box
+            </button>
+            <button type="button" id="btn-open-30s-highlight" class="btn btn-secondary" onclick="showStage11DecisionModal()" style="padding:5px 14px;font-size:12px;font-weight:700;border-color:rgba(16,185,129,0.6);color:#6ee7b7;background:rgba(16,185,129,0.12);" title="Stage 11: 30s Journey Highlight & Export Gate">
+                ⚡ Stage 11: 30s Highlight
+            </button>
+        </div>
+    </div>
+
+    <!-- Studio Workspace Mode Switcher -->
+    <nav class="studio-tabs-bar">
+        <button class="studio-tab-btn active" id="tab-btn-ai" onclick="switchStudioTab('ai')">
+            <i data-feather="cpu"></i>
+            <span>AI Auto Video Editor</span>
+            <span class="tab-badge">Autonomous 12-Grid</span>
+        </button>
+        <button class="studio-tab-btn" id="tab-btn-premiere" onclick="switchStudioTab('premiere')">
+            <i data-feather="film"></i>
+            <span>Premiere Pro & Instagram Studio</span>
+            <span class="tab-badge badge-pro">NLE • Timeline Editor</span>
+        </button>
+        <button class="studio-tab-btn" id="tab-btn-director" onclick="switchStudioTab('director')">
+            <i data-feather="sliders"></i>
+            <span>AI Director FX Studio</span>
+            <span class="tab-badge badge-director">Top 50 FX & Depth Text</span>
+        </button>
+    </nav>
+
+    <!-- TAB 1: AI Auto Video Editor (Autonomous 12-Grid Pipeline) -->
+    <div id="workspace-ai" class="workspace-tab active">
+        <!-- Main Workspace Layout -->
+        <main class="main-layout">
+        <!-- Left Sidebar: Raw Input Folder Browser & File Selector -->
+        <aside class="sidebar-left">
+            <div class="panel-header">
+                <div class="panel-title">
+                    <i data-feather="hard-drive"></i>
+                    <span>Raw Input Media</span>
+                </div>
+                <button class="icon-btn" onclick="fetchRawFiles()" title="Refresh files">
+                    <i data-feather="rotate-cw"></i>
+                </button>
+            </div>
+
+            <div class="file-selection-controls">
+                <label class="select-all-label">
+                    <input type="checkbox" id="chk-select-all" onchange="toggleSelectAll(this)">
+                    <span>Select All (<span id="raw-count">0</span> clips • <strong id="raw-total-dur" style="color:var(--primary);">0m 0s</strong>)</span>
+                </label>
+                <button class="btn-micro" onclick="triggerFileUpload()">
+                    <i data-feather="plus"></i> Add Media
+                </button>
+                <input type="file" id="file-upload-input" style="display:none;" multiple accept="video/*,image/*" onchange="handleManualUpload(this)">
+            </div>
+
+            <!-- Quick Batch Clip Pickers -->
+            <div class="file-batch-bar" style="display:flex; align-items:center; gap:5px; margin:4px 12px 8px; flex-wrap:wrap;">
+                <span style="font-size:10.5px; color:#94a3b8; font-weight:600;">Pick:</span>
+                <button type="button" class="btn-micro" onclick="selectFirstNClips(9)" title="Select First 9 Clips">9 Clips</button>
+                <button type="button" class="btn-micro" onclick="selectFirstNClips(12)" title="Select First 12 Clips">12 Clips</button>
+                <button type="button" class="btn-micro" onclick="selectAllRawFiles()" title="Select All Raw Clips">All</button>
+                <button type="button" class="btn-micro" onclick="clearFileSelection()" title="Clear Selection" style="color:#f87171;">Clear</button>
+                <span id="selected-count-badge" class="badge-micro" style="margin-left:auto; font-size:10.5px; background:rgba(56,189,248,0.15); color:#38bdf8; padding:2px 7px; border-radius:10px; font-weight:700;">0 selected</span>
+            </div>
+
+            <!-- Scrollable File List -->
+            <div class="raw-files-list" id="raw-files-list">
+                <div class="empty-state">Loading raw input folder...</div>
+            </div>
+
+            <!-- Final Export History Section -->
+            <div class="export-history-section">
+                <div class="panel-header micro">
+                    <div class="panel-title">
+                        <i data-feather="check-circle"></i>
+                        <span>Exported Masters</span>
+                    </div>
+                    <button class="icon-btn" onclick="fetchExportFiles()" title="Refresh exports">
+                        <i data-feather="refresh-cw"></i>
+                    </button>
+                </div>
+                <div class="export-files-list" id="export-files-list">
+                    <div class="empty-micro">No exported masters yet</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center Workspace: Player & Text-Based Transcript Editor -->
+        <section class="center-content">
+            <!-- Inbuilt Video Player Container -->
+            <div class="player-card">
+                <div class="player-toolbar">
+                    <div class="active-media-badge">
+                        <span class="file-icon"><i data-feather="film"></i></span>
+                        <span id="player-filename">No video loaded - Select from Raw Input</span>
+                    </div>
+
+                    <div class="player-tools">
+                        <div class="aspect-toggle">
+                            <button class="toggle-btn active" id="btn-aspect-16-9" onclick="setPlayerAspect('16:9')">16:9 Landscape</button>
+                            <button class="toggle-btn" id="btn-aspect-9-16" onclick="setPlayerAspect('9:16')">9:16 Vertical (Shorts/TikTok)</button>
+                        </div>
+                        <div class="timecode-display" id="timecode-display">00:00:00:00</div>
+                    </div>
+                </div>
+
+                <div class="video-viewport" id="video-viewport">
+                    <video id="main-video-player" playsinline>
+                        <source src="" id="video-source" type="video/mp4">
+                        Your browser does not support the video tag.
+                    </video>
+
+                    <!-- Face-Safe Kinetic Subtitle Overlay -->
+                    <div class="subtitles-overlay" id="subtitles-overlay">
+                        <div class="kinetic-caption-bubble" id="caption-bubble" style="display: none;"></div>
+                        <div id="hyperframe-caption-stage" class="hyperframe-caption-stage" style="position:absolute; inset:0; pointer-events:none; z-index:30;">
+                            <div id="hf-slot-bottom" class="hf-slot hf-slot-bottom"></div>
+                            <div id="hf-slot-top" class="hf-slot hf-slot-top"></div>
+                            <div id="hf-slot-left" class="hf-slot hf-slot-left"></div>
+                            <div id="hf-slot-right" class="hf-slot hf-slot-right"></div>
+                        </div>
+                    </div>
+
+                    <!-- 9:16 Auto-Crop Framing Guide (Visual face-tracking simulator) -->
+                    <div class="reframing-guide-overlay" id="reframing-guide">
+                        <div class="guide-box" id="guide-box">
+                            <span class="guide-label"><i data-feather="user"></i> Face Centered (9:16)</span>
+                        </div>
+                    </div>
+
+                    <!-- Live Video Render Monitor Overlay (Real-time Video Render Screen) -->
+                    <div class="live-render-monitor-overlay" id="live-render-monitor" style="display: none;">
+                        <div class="live-render-header">
+                            <div class="live-render-title-group">
+                                <span class="live-pulse-dot"></span>
+                                <span class="live-render-title">LIVE RENDER MONITOR</span>
+                                <span class="live-render-proxy-badge" style="font-size: 10px; font-weight: 700; color: #f59e0b; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 4px; padding: 2px 7px; letter-spacing: 0.5px;">1/4 (25%) PREMIERE PRO PROXY</span>
+                            </div>
+                            <span class="live-render-step" id="live-render-step-badge">[0/250] Initializing</span>
+                        </div>
+                        <div class="live-render-screen-frame">
+                            <img id="live-render-frame-img" src="/api/project/live-render-frame" alt="Live Render Screen" />
+                            <div class="live-render-screen-grid"></div>
+                        </div>
+                        <div class="live-render-hud-bar">
+                            <div class="hud-item"><span class="hud-label">CURRENT CLIP:</span> <span class="hud-val clip" id="live-render-clip-name">Preparing timeline...</span></div>
+                            <div class="hud-item"><span class="hud-label">STAGE:</span> <span class="hud-val action" id="live-render-action">Director Composite</span></div>
+                            <div class="hud-item"><span class="hud-label">PROGRESS:</span> <span class="hud-val pct" id="live-render-pct">0%</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom Scrubbing & Playback Controls -->
+                <div class="playback-controls">
+                    <button class="ctrl-btn" id="btn-play-pause" onclick="togglePlayPause()">
+                        <i data-feather="play" id="play-icon"></i>
+                    </button>
+                    <button class="ctrl-btn" onclick="stepFrame(-1)" title="Step back 1 frame">
+                        <i data-feather="skip-back"></i>
+                    </button>
+                    <button class="ctrl-btn" onclick="stepFrame(1)" title="Step forward 1 frame">
+                        <i data-feather="skip-forward"></i>
+                    </button>
+
+                    <div class="scrubber-container">
+                        <input type="range" id="video-scrubber" min="0" max="100" value="0" step="0.05" oninput="seekVideo(this.value)">
+                        <div class="timeline-cut-markers" id="timeline-cut-markers"></div>
+                    </div>
+
+                    <div class="speed-selector">
+                        <button class="speed-pill" onclick="setSpeed(0.5)">0.5x</button>
+                        <button class="speed-pill active" onclick="setSpeed(1.0)">1x</button>
+                        <button class="speed-pill" onclick="setSpeed(1.5)">1.5x</button>
+                        <button class="speed-pill" onclick="setSpeed(2.0)">2x</button>
+                    </div>
+
+                    <div class="orientation-spin-selector" style="display:inline-flex; align-items:center; gap:4px; margin-left:8px; border-left:1px solid rgba(255,255,255,0.15); padding-left:8px;">
+                        <span style="font-size:10px; color:#94a3b8; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Spin:</span>
+                        <button class="speed-pill rot-pill" onclick="spinMainPlayer(90)" title="Spin 90° Clockwise">90° ↷</button>
+                        <button class="speed-pill rot-pill" onclick="spinMainPlayer(180)" title="Spin 180° Inverted">180° 🔃</button>
+                        <button class="speed-pill rot-pill" onclick="spinMainPlayer(270)" title="Spin 270° Counter-Clockwise">270° ↶</button>
+                        <button class="speed-pill rot-pill active" onclick="spinMainPlayer(0)" title="Reset to 0°/360°">0°/360°</button>
+                        <button class="btn btn-secondary" style="padding:2px 8px; font-size:10px; border-radius:4px; margin-left:4px; height:24px; line-height:20px;" onclick="bakeRotatedMasterClip()" title="Losslessly Burn Rotated Upright Master to Disk">💾 Bake</button>
+                    </div>
+
+                    <div class="volume-container">
+                        <i data-feather="volume-2" class="vol-icon" onclick="toggleMute()"></i>
+                        <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="1" oninput="setVolume(this.value)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Text-Based Video Editing & Word-Level Script Section -->
+            <div class="text-editor-card" id="card-text-editor" style="display: none;">
+                <div class="editor-header">
+                    <div class="editor-title-group">
+                        <i data-feather="file-text"></i>
+                        <span>Text-Based Video Timeline Editor</span>
+                        <span class="editor-hint">(Click words to jump • Strikethrough deletes from video timeline)</span>
+                    </div>
+
+                    <div class="editor-actions">
+                        <button class="btn btn-purge" onclick="purgeAllFillerWords()">
+                            <i data-feather="scissors"></i> Purge Filler Words ("um", "uh")
+                        </button>
+                        <button class="btn btn-purge-secondary" onclick="purgeSilences()">
+                            <i data-feather="volume-x"></i> Purge Dead Air (Preserve Scenic)
+                        </button>
+                        <button class="btn btn-ghost" onclick="restoreAllWords()">
+                            <i data-feather="rotate-ccw"></i> Restore All
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Interactive User Transcript Find & Replace / Caption Editor -->
+                <div class="find-replace-toolbar" style="display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: rgba(0,0,0,0.3); border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <span style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Find Word:</span>
+                        <input type="text" id="find-word-input" placeholder="e.g. Ram Dallar" style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; color: #fff; font-size: 12px; width: 140px;">
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <span style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Replace with:</span>
+                        <input type="text" id="replace-word-input" placeholder="e.g. Ram Dalal" style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; color: #fff; font-size: 12px; width: 140px;">
+                    </div>
+                    <button class="btn btn-purge-secondary" style="padding: 5px 14px; font-size: 12px; font-weight: 600;" onclick="applyFindReplace()">
+                        <i data-feather="check"></i> Replace & Update Captions
+                    </button>
+                    <button class="btn btn-secondary" style="padding: 5px 12px; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;" onclick="toggleTranscriptScript()" id="btn-toggle-script" title="1-Click Toggle: Devanagari (नमस्ते) ↔ Roman Hinglish (Namaste)">
+                        <i data-feather="repeat"></i>
+                        <span id="label-toggle-script">🔤 Script: Roman Hinglish</span>
+                    </button>
+                    <div style="display: inline-flex; align-items: center; gap: 6px; background: rgba(14, 165, 233, 0.1); padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(14, 165, 233, 0.3);">
+                        <i data-feather="cpu" style="width: 13px; height: 13px; color: #38bdf8;"></i>
+                        <select id="toolbar-model-select" onchange="onToolbarModelChange(this.value)" style="background: transparent; border: none; color: #38bdf8; font-size: 11.5px; font-weight: 700; cursor: pointer; outline: none;">
+                            <option value="large-v3-turbo" selected style="background: #0f172a; color: #fff;">🎯 YouTube Studio (Large-v3-Turbo) [Active Engine]</option>
+                        </select>
+                        <button class="btn btn-purge-secondary" style="padding: 4px 10px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;" onclick="rerunHighAccuracyTranscribe()" title="Execute Speech-to-Text with Selected Model">
+                            <i data-feather="play" style="width: 11px; height: 11px;"></i> Run ASR
+                        </button>
+                    </div>
+                    <span id="find-replace-status" style="font-size: 12px; color: #4ade80; font-weight: 500; margin-left: 8px;"></span>
+                </div>
+
+                <div class="transcript-scroll-area" id="transcript-scroll-area">
+                    <div class="transcript-placeholder">
+                        Run Auto-Edit or select a video to load interactive word script...
+                    </div>
+                </div>
+
+                <!-- Scenic Shot Detection Bar -->
+                <div class="scenic-protection-bar" id="scenic-protection-bar">
+                    <div class="scenic-tag">
+                        <i data-feather="shield"></i>
+                        <span>Scenic Silences Protected:</span>
+                    </div>
+                    <div class="scenic-list" id="scenic-shots-list">
+                        <span class="scenic-pill">Nature & Mountains detected (Silences will NOT be deleted)</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: AI Director & Pipeline Parameters -->
+        <aside class="sidebar-right">
+            <!-- Natural Language AI Director Agent -->
+            <div class="ai-agent-card" style="display: none;">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i data-feather="cpu"></i>
+                        <span>Natural Language AI Director</span>
+                    </div>
+                </div>
+                <p class="agent-desc">Type conversational edit instructions and the AI orchestrates pacing, cuts & styling:</p>
+                
+                <div class="agent-input-box">
+                    <textarea id="ai-prompt-input" placeholder="e.g. 'Make this 60s for TikTok with Hormozi captions and teal & orange grade'"></textarea>
+                    <button class="btn btn-agent" onclick="submitAgentPrompt()">
+                        <i data-feather="send"></i> Execute AI Edit
+                    </button>
+                </div>
+
+                <!-- Quick Prompt Chips -->
+                <div class="prompt-chips">
+                    <span class="chip" onclick="applyQuickPrompt('Make this 60s for TikTok with Hormozi captions')">TikTok 60s Viral</span>
+                    <span class="chip" onclick="applyQuickPrompt('Apply cinematic teal & orange grade and duck music')">Teal & Orange + Duck</span>
+                    <span class="chip" onclick="applyQuickPrompt('Clean background noise and boost speech')">Studio Voice Clean</span>
+                    <span class="chip" onclick="applyQuickPrompt('Remove all fillers and sync cuts to beats')">Beat Sync Cuts</span>
+                </div>
+            </div>
+
+            <!-- Cinematic Color Grading Selector -->
+            <div class="controls-card" id="card-color-grading" style="display: none;">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i data-feather="aperture"></i>
+                        <span>Cinematic Colour Grading</span>
+                    </div>
+                </div>
+                <div class="color-presets-grid" id="color-presets-container">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- Animated Captions & Audio Toggles -->
+            <div class="controls-card">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i data-feather="globe"></i>
+                        <span>Offline Speech & Language</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label>Speech Language:</label>
+                    <select id="language-select">
+                        <option value="auto" selected>Auto-Detect (English / Hindi / Hinglish)</option>
+                        <option value="hinglish">Hinglish (Roman Script - "aaj hum video...")</option>
+                        <option value="hi">Hindi (हिन्दी - Devanagari)</option>
+                        <option value="en">English</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <label>Speech Accuracy & Model Tier:</label>
+                    <select id="model-tier-select" onchange="updateModelTierSettings(this.value)">
+                        <option value="large-v3-turbo" selected>🎯 YouTube Studio (Whisper Large-v3-Turbo) — 98%+ Accuracy [Cached Offline]</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <label>Hinglish Script Format:</label>
+                    <select id="script-mode-select" onchange="changeScriptMode(this.value)">
+                        <option value="roman" selected>🔤 Roman Hinglish ("Namaste dosto, aaj...")</option>
+                        <option value="devanagari">🕉️ Hindi Devanagari ("नमस्ते दोस्तों, आज...")</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <label>Assembly & Stitching Mode:</label>
+                    <select id="edit-mode-select">
+                        <option value="full_movie" selected id="opt-full-movie">Full Movie Assembly (Stitch All 304 Clips)</option>
+                        <option value="viral_short">Viral YouTube Short (60s Highlight with B-Roll)</option>
+                        <option value="single">Single Active Clip Only</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <label>Caption & Hyperframe Style:</label>
+                    <select id="caption-style-select" onchange="changeCaptionStyle(this.value)">
+                        <option value="none">None (Off / No Captions)</option>
+                        <option value="youtube_create" selected>YouTube Create / Viral Pop (Bottom Word-Bounce)</option>
+                        <option value="hormozi">Hormozi Kinetic (Bottom Word-Highlight)</option>
+                        <option value="mrbeast">MrBeast Punchy Bold (Bottom)</option>
+                        <option value="cyber_neon">Cyberpunk Neon Glow (Bottom)</option>
+                        <option value="cinematic">Cinematic Minimal (Bottom Clean)</option>
+                    </select>
+                </div>
+
+                <div class="setting-toggle-row">
+                    <label style="display:flex; align-items:center; gap:8px; font-weight:600; color:#38bdf8; cursor:pointer;">
+                        <input type="checkbox" id="chk-burn-captions" checked onchange="toggleCaptionsSetting(this.checked)">
+                        <span>Burn-in Dynamic On-Screen Captions</span>
+                    </label>
+                </div>
+
+                <div class="setting-toggle-row">
+                    <label><input type="checkbox" id="chk-offline-mode" checked disabled> 100% Offline Neural Engine (No Internet Required)</label>
+                </div>
+                <div class="setting-toggle-row">
+                    <label><input type="checkbox" id="chk-audio-enhance" checked> AI Audio Denoise & Voice Isolation</label>
+                </div>
+                <div class="setting-toggle-row">
+                    <label><input type="checkbox" id="chk-auto-duck" checked> Beat Sync & Music Auto-Ducking</label>
+                </div>
+
+                <!-- Audio & Soundtrack Supervision Panel -->
+                <div class="audio-supervision-card" style="margin-top: 10px; margin-bottom: 12px; padding: 12px; background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b; border-radius: 8px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                        <span style="font-size: 11.5px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 5px;">
+                            <i data-feather="sliders" style="width: 13px; height: 13px;"></i> Audio & Soundtrack Mix
+                        </span>
+                        <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); font-size: 10px; padding: 2px 6px; border-radius: 4px;">Supervision Mode</span>
+                    </div>
+
+                    <!-- Soundtrack Mood Selection -->
+                    <div style="margin-bottom: 8px;">
+                        <label style="display: block; font-size: 11px; color: #94a3b8; font-weight: 600; margin-bottom: 4px;">Soundtrack Mood Arc</label>
+                        <select id="select-music-mood" onchange="onAudioParamChange('music_mood', this.value)" style="width: 100%; background: #0f172a; border: 1px solid #334155; color: #f8fafc; font-size: 11.5px; padding: 6px 8px; border-radius: 6px;">
+                            <option value="sacred_temple" selected>🕉️ Sacred & Temple Ambient (Somnath / Spiritual)</option>
+                            <option value="calm_travel">🌿 Calm & Acoustic Travel (Gentle Strings & Piano)</option>
+                            <option value="scenic_drive">🚗 Scenic Drive & Journey (Open Road Explorations)</option>
+                            <option value="energetic_vlog">⚡ High-Energy Vlog (Beat-Synced Grooves)</option>
+                        </select>
+                    </div>
+
+                    <!-- Strict Sacred Mode Filter -->
+                    <div style="margin-bottom: 10px;">
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; color: #f59e0b; font-weight: 600; cursor: pointer;">
+                            <input type="checkbox" id="chk-sacred-mode" checked onchange="onAudioParamChange('sacred_mode', this.checked)">
+                            <span>Strict Sacred Mode (Blacklist Rock/Heavy Drums at Temples)</span>
+                        </label>
+                    </div>
+
+                    <!-- Auto-Ducking Intensity Slider -->
+                    <div style="margin-bottom: 8px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 3px;">
+                            <span>Auto-Ducking Intensity:</span>
+                            <span id="val-ducking-depth" style="font-weight: 700; color: #38bdf8;">75% (-14dB Vocals)</span>
+                        </div>
+                        <input type="range" id="slider-ducking-depth" min="10" max="100" value="75" step="5" oninput="onAudioParamChange('ducking_depth_pct', this.value)" style="width: 100%; accent-color: #38bdf8;">
+                    </div>
+
+                    <!-- Background Music Level Slider -->
+                    <div style="margin-bottom: 8px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 3px;">
+                            <span>Music Bed Volume:</span>
+                            <span id="val-music-level" style="font-weight: 700; color: #a78bfa;">60% (Prominent Music)</span>
+                        </div>
+                        <input type="range" id="slider-music-level" min="5" max="100" value="60" step="5" oninput="onAudioParamChange('music_level_pct', this.value)" style="width: 100%; accent-color: #a78bfa;">
+                    </div>
+
+                    <!-- AI Vocal Noise Suppression Slider -->
+                    <div style="margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 3px;">
+                            <span>AI Noise Suppression:</span>
+                            <span id="val-denoise-pct" style="font-weight: 700; color: #34d399;">90% (Studio Clean)</span>
+                        </div>
+                        <input type="range" id="slider-denoise-pct" min="10" max="100" value="90" step="5" oninput="onAudioParamChange('denoise_pct', this.value)" style="width: 100%; accent-color: #34d399;">
+                    </div>
+
+                    <!-- Action Button: 15s Supervise Mix -->
+                    <button class="btn btn-sm" id="btn-supervise-slice-sub" onclick="runSupervisionPreview()" style="width: 100%; background: linear-gradient(135deg, #065f46 0%, #047857 100%); border: 1px solid #10b981; color: #ffffff; font-weight: 700; border-radius: 6px; padding: 7px 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;" title="Renders a 15-second slice in 3 seconds to supervise ducking, noise reduction and soundtrack">
+                        <i data-feather="eye" style="width: 14px; height: 14px;"></i> ⚡ 15s Supervise Mix (Renders in 3s)
+                    </button>
+                    <!-- Save Settings & Title Button -->
+                    <button class="btn btn-sm" id="btn-save-audio-settings" onclick="saveAudioSettingsAndTitle()" style="width: 100%; margin-top: 6px; background: #1e293b; border: 1px solid #3b82f6; color: #93c5fd; font-weight: 700; border-radius: 6px; padding: 6px 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;" title="Permanently register title changes and audio mix preferences">
+                        <i data-feather="save" style="width: 14px; height: 14px;"></i> 💾 Save Title & Audio Settings
+                    </button>
+                </div>
+                <div class="setting-toggle-row">
+                    <label><input type="checkbox" id="chk-license-plate-blur" checked onchange="toggleLicensePlateBlur(this.checked)"> Auto Number Plate Privacy Blur (HSRP & Cars)</label>
+                </div>
+                <div class="setting-toggle-row">
+                    <label><input type="checkbox" id="chk-scenic-lock" checked disabled> Scenic Silence Protection (Locked On)</label>
+                </div>
+                <div class="setting-toggle-row">
+                    <label><input type="checkbox" id="chk-face-safe" checked disabled> Face-Safe Exclusion Zone (Locked On)</label>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Bottom Section: The 12-Grid Progress & Processing Workflow -->
+    <footer class="workflow-footer">
+        <div class="footer-header">
+            <div class="footer-title-group">
+                <div class="pulse-indicator"></div>
+                <h2>PROCESSING PIPELINE (12 MODULAR GRIDS)</h2>
+            </div>
+
+            <div class="overall-progress-stats">
+                <div class="stat-item">
+                    <span class="stat-label">Elapsed Time:</span>
+                    <span class="stat-value" id="overall-elapsed">00:00</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">Total Pipeline ETA:</span>
+                    <span class="stat-value highlight" id="overall-total-eta">--:--</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">Master Status:</span>
+                    <span class="stat-badge ready" id="master-status-badge">STANDBY</span>
+                </div>
+                <div class="pipeline-actions-group" style="display:flex; gap:8px; align-items:center; margin-left:16px;">
+                    <button class="btn btn-danger" id="btn-footer-stop" onclick="stopPipelineProcess()" style="padding:6px 14px; font-size:12px; display:none;" title="Stop running pipeline immediately">
+                        <i data-feather="square" style="width:13px; height:13px; vertical-align:middle; margin-right:4px;"></i> Stop
+                    </button>
+                    <button class="btn btn-warning" id="btn-footer-restart" onclick="restartPipelineProcess()" style="padding:6px 14px; font-size:12px;" title="Clear all old grids and restart pipeline from the beginning">
+                        <i data-feather="rotate-ccw" style="width:13px; height:13px; vertical-align:middle; margin-right:4px;"></i> Restart
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 12-Grid Layout Cards -->
+        <div class="grids-container" id="grids-container">
+            <!-- Populated via JavaScript -->
+        </div>
+    </footer>
+    </div> <!-- Close workspace-ai -->
+
+    <!-- TAB 2: Premiere Pro & Instagram Studio (Full-Featured NLE Movie Editor) -->
+    <div id="workspace-premiere" class="workspace-tab">
+        <div class="premiere-workspace">
+            <!-- Premiere Top Control Bar -->
+            <div class="premiere-control-bar">
+                <div class="premiere-workspaces-nav">
+                    <button class="p-nav-btn active" onclick="switchEditorSubTab('editing')"><i data-feather="layout"></i> Editing</button>
+                    <button class="p-nav-btn" onclick="switchEditorSubTab('color')"><i data-feather="aperture"></i> Color & Instagram Filters</button>
+                    <button class="p-nav-btn" onclick="switchEditorSubTab('effects')"><i data-feather="zap"></i> Effect Controls</button>
+                    <button class="p-nav-btn" onclick="switchEditorSubTab('audio')"><i data-feather="volume-2"></i> Audio & Music</button>
+                </div>
+
+                <!-- Aspect Ratio Selector (9:16 Instagram Reels, 1:1, 4:5, 16:9) -->
+                <div class="premiere-aspect-group">
+                    <button class="p-aspect-btn active" data-aspect="9:16" onclick="setEditorAspect('9:16')">
+                        <i data-feather="smartphone"></i> 9:16 Reels / TikTok
+                    </button>
+                    <button class="p-aspect-btn" data-aspect="1:1" onclick="setEditorAspect('1:1')">
+                        <i data-feather="square"></i> 1:1 Square
+                    </button>
+                    <button class="p-aspect-btn" data-aspect="4:5" onclick="setEditorAspect('4:5')">
+                        <i data-feather="instagram"></i> 4:5 Portrait
+                    </button>
+                    <button class="p-aspect-btn" data-aspect="16:9" onclick="setEditorAspect('16:9')">
+                        <i data-feather="tv"></i> 16:9 Widescreen
+                    </button>
+                </div>
+
+                <div class="premiere-master-timecode" id="p-master-timecode">00:00:00:00</div>
+
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button class="btn btn-secondary" style="border-color:#38bdf8; color:#38bdf8;" onclick="autoPopulateInitialTimeline()" title="Auto-populate multi-track sequence">
+                        <i data-feather="refresh-cw"></i> Reset Sequence
+                    </button>
+                    <button class="btn btn-secondary" id="btn-load-10-clips" onclick="load10ClipsMultiTrackSequence()" style="border-color:#10b981; color:#34d399; font-weight:700; display:inline-flex; align-items:center; gap:6px;" title="Load 10 clips arranged cleanly across V1, V2, V3, A1, A2">
+                        <i data-feather="layers"></i> 🎬 Multi-Track (10 Clips)
+                    </button>
+                    <div style="display:inline-flex; align-items:center; gap:4px; background:#0f172a; border:1px solid #334155; border-radius:6px; padding:2px 6px;">
+                        <span style="font-size:11px; color:#94a3b8; font-weight:600;">Quality:</span>
+                        <select id="p-export-res-select" style="background:transparent; color:#38bdf8; border:none; font-size:11.5px; font-weight:700; cursor:pointer; outline:none;">
+                            <option value="360p" selected style="background:#0f172a; color:#fff;">360p Fast Proxy (&lt;10s)</option>
+                            <option value="540p" style="background:#0f172a; color:#fff;">540p Preview</option>
+                            <option value="1080p" style="background:#0f172a; color:#fff;">1080p Full Master</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary" id="btn-fast-export-10m" onclick="exportTimelineSequenceFast()" style="background:linear-gradient(135deg, #10b981, #06b6d4); border:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;" title="Ultra-Fast Multi-Track Export under 10 minutes">
+                        <i data-feather="zap"></i> ⚡ Fast Export (&lt;10m)
+                    </button>
+                    <button class="btn btn-secondary" id="btn-export-premiere-xml" onclick="exportPremiereProXmlProject()" style="border-color:#a855f7; color:#c084fc; font-weight:700; display:inline-flex; align-items:center; gap:6px;" title="Export Apple FCP-XML Project for Premiere Pro 2024/2025/2026">
+                        <i data-feather="file-text"></i> 📁 Export Premiere XML
+                    </button>
+                    <button class="btn btn-primary" style="background: linear-gradient(135deg, #ec4899, #8b5cf6); border:none;" onclick="exportTimelineSequence()" title="Export 1080p Instagram Reel">
+                        <i data-feather="send"></i> Export Instagram Reel
+                    </button>
+                </div>
+            </div>
+
+            <!-- Upper Quadrants Split (Source Monitor / Effect Controls + Program Monitor) -->
+            <div class="premiere-upper-split">
+                <!-- Top-Left: Source Monitor & Effect Controls -->
+                <div class="premiere-panel">
+                    <div class="panel-tab-header">
+                        <div class="panel-tab-group">
+                            <button class="panel-tab active" id="tab-source-monitor" onclick="setLeftUpperTab('source')">
+                                <i data-feather="monitor"></i> Source Monitor
+                            </button>
+                            <button class="panel-tab" id="tab-effect-controls" onclick="setLeftUpperTab('effects')">
+                                <i data-feather="sliders"></i> Effect Controls
+                            </button>
+                            <button class="panel-tab" id="tab-ig-stickers" onclick="setLeftUpperTab('stickers')">
+                                <i data-feather="smile"></i> Instagram Stickers & Text
+                            </button>
+                        </div>
+                        <span id="p-source-title" style="font-size:11px; color:#64748b; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">No Clip Selected</span>
+                    </div>
+
+                    <!-- Sub-view 1: Source Monitor Viewport -->
+                    <div id="p-subview-source" class="monitor-viewport-wrapper" style="display:flex;">
+                        <video id="p-source-video" class="monitor-video" controls></video>
+                    </div>
+
+                    <!-- Sub-view 2: Effect Controls Viewport -->
+                    <div id="p-subview-effects" class="effect-controls-body" style="display:none; overflow-y:auto;">
+                        <!-- Universal Selected Clip Header & Track Shifter -->
+                        <div class="fx-group" style="border-left: 3px solid #38bdf8;">
+                            <div class="fx-group-title" style="display:flex; justify-content:space-between; align-items:center;">
+                                <span><i data-feather="layers"></i> Clip Inspector & Track Assignment</span>
+                                <span class="tab-badge" id="fx-clip-track-badge" style="background:#0284c7; color:#fff; font-size:10px;">TRACK V1</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:4px;">
+                                <span>Selected Clip:</span>
+                                <span id="fx-clip-name" style="font-weight:700; color:#38bdf8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">None</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:6px; display:flex; gap:6px;">
+                                <button class="btn btn-secondary" id="btn-fx-mute-clip" onclick="toggleSelectedClipMute()" style="font-size:11px; padding:4px 10px; display:inline-flex; align-items:center; gap:4px;">
+                                    <i data-feather="volume-x"></i> Mute Clip
+                                </button>
+                                <button class="btn btn-secondary" onclick="moveSelectedClipTrackUp()" style="font-size:11px; padding:4px 10px; display:inline-flex; align-items:center; gap:4px;" title="Move clip to track above (e.g. V1 -> V2, V2 -> V3, A2 -> A1)">
+                                    <i data-feather="arrow-up"></i> Move Up Track
+                                </button>
+                                <button class="btn btn-secondary" onclick="moveSelectedClipTrackDown()" style="font-size:11px; padding:4px 10px; display:inline-flex; align-items:center; gap:4px;" title="Move clip to track below (e.g. V3 -> V2, V2 -> V1, A1 -> A2)">
+                                    <i data-feather="arrow-down"></i> Move Down Track
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 1. Voice Audio Controls (Track A1) -->
+                        <div class="fx-group" id="fx-group-voice-audio" style="display:none; border-left: 3px solid #10b981;">
+                            <div class="fx-group-title"><i data-feather="mic"></i> Voice Dialogue Audio (Track A1)</div>
+                            <div class="fx-row">
+                                <span>Voice Volume (0%-200%):</span>
+                                <input type="range" class="fx-input-range" id="fx-voice-vol-slider" min="0" max="200" step="5" value="100" oninput="updateSelectedVoiceVolume(this.value)">
+                                <span class="fx-val-badge" id="fx-voice-vol-val">100%</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>AI Noise Suppression (0%-100%):</span>
+                                <input type="range" class="fx-input-range" id="fx-noise-slider" min="0" max="100" step="5" value="75" oninput="updateSelectedNoiseSuppression(this.value)">
+                                <span class="fx-val-badge" id="fx-noise-val" style="background:#065f46; color:#34d399;">75%</span>
+                            </div>
+                            <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Adjust volume and noise suppression for this specific dialogue clip.</div>
+                        </div>
+
+                        <!-- 2. Music Bed & Ducking Controls (Track A2) -->
+                        <div class="fx-group" id="fx-group-music-bed" style="display:none; border-left: 3px solid #8b5cf6;">
+                            <div class="fx-group-title"><i data-feather="music"></i> Background Music Bed (Track A2)</div>
+                            <div class="fx-row" style="flex-direction:column; align-items:flex-start; gap:4px; margin-bottom:8px;">
+                                <span style="font-size:11px; color:#cbd5e1; font-weight:600;">Active Music Track:</span>
+                                <div style="display:flex; width:100%; gap:6px;">
+                                    <select id="fx-music-track-select" class="control-input-text" style="flex:1; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:6px; padding:4px 8px; font-size:12px;" onchange="changeSelectedMusicTrack(this.value)">
+                                    </select>
+                                    <button class="btn btn-primary" onclick="setBinTab('music')" title="Open Royalty-Free Music Library" style="background:#8b5cf6; border:none; padding:4px 10px; font-size:11px; font-weight:700; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;">
+                                        <i data-feather="music"></i> Library
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="fx-row">
+                                <span>Music Volume (0%-150%):</span>
+                                <input type="range" class="fx-input-range" id="fx-music-vol-slider" min="0" max="150" step="5" value="40" oninput="updateSelectedMusicVolume(this.value)">
+                                <span class="fx-val-badge" id="fx-music-vol-val">40%</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>Dynamic Music Ducking (0%-100%):</span>
+                                <input type="range" class="fx-input-range" id="fx-ducking-slider" min="0" max="100" step="5" value="75" oninput="updateSelectedMusicDucking(this.value)">
+                                <span class="fx-val-badge" id="fx-ducking-val" style="background:#4c1d95; color:#c084fc;">75%</span>
+                            </div>
+                            <div style="display:flex; gap:8px; margin-top:10px;">
+                                <button class="btn btn-sm" onclick="extendMusicToSequenceEnd()" style="background:#334155; color:#e2e8f0; border:1px solid #475569; padding:4px 8px; font-size:11px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Extend music to end of video sequence">
+                                    <i data-feather="maximize-2"></i> Extend to Sequence End
+                                </button>
+                                <button class="btn btn-sm" onclick="addAnotherMusicClipAtPlayhead()" style="background:#1e293b; color:#38bdf8; border:1px solid #38bdf8; padding:4px 8px; font-size:11px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Add another music clip at current playhead">
+                                    <i data-feather="plus"></i> Add Clip at Playhead
+                                </button>
+                            </div>
+                            <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Lowers background music automatically while speech/dialogue is active.</div>
+                        </div>
+
+                        <!-- 3. Depth Title & Typography Controls (Track V3) -->
+                        <div class="fx-group" id="fx-group-title-v3" style="display:none; border-left: 3px solid #f43f5e;">
+                            <div class="fx-group-title"><i data-feather="type"></i> Depth Typography & Title (Track V3)</div>
+                            <div class="fx-row" style="flex-direction:column; align-items:flex-start; gap:6px;">
+                                <span>Title Content:</span>
+                                <div style="display:flex; width:100%; gap:6px;">
+                                    <input type="text" id="fx-title-text-input" class="control-input-text" value="RANN OF KUTCH | BHUJ | SOMNATH VLOG" style="flex:1; font-weight:700;" oninput="updateSelectedTitleText(this.value)">
+                                    <button class="btn btn-primary" onclick="saveSelectedTitleClip()" style="background:#10b981; border:none; padding:4px 10px; font-size:11px; font-weight:700; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;">
+                                        <i data-feather="save"></i> Save Title
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>Font Family:</span>
+                                <select class="control-select" id="fx-title-font-select" onchange="updateSelectedTitleFont(this.value)" style="padding:4px 8px; font-size:11.5px;">
+                                    <option value="Montserrat" selected>Montserrat (Heavy 900)</option>
+                                    <option value="Impact">Impact (Bold)</option>
+                                    <option value="Bebas Neue">Bebas Neue (Clean Cinema)</option>
+                                </select>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>Neon Glow Radius:</span>
+                                <input type="range" class="fx-input-range" id="fx-title-glow-slider" min="0" max="50" value="24" oninput="updateSelectedTitleGlow(this.value)">
+                                <span class="fx-val-badge" id="fx-title-glow-val">24px</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>Vertical Position (Y):</span>
+                                <input type="range" class="fx-input-range" id="fx-title-pos-slider" min="-120" max="120" value="0" oninput="updateSelectedTitlePosY(this.value)">
+                                <span class="fx-val-badge" id="fx-title-pos-val">0px</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>Size (Scale):</span>
+                                <input type="range" class="fx-input-range" id="fx-title-scale-slider" min="50" max="180" value="100" oninput="updateSelectedTitleScale(this.value)">
+                                <span class="fx-val-badge" id="fx-title-scale-val">100%</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:8px;">
+                                <span>Depth Layer:</span>
+                                <span style="font-size:11px; color:#38bdf8; font-weight:700;"><i data-feather="layers" style="width:12px; height:12px;"></i> Behind Speaker (Active)</span>
+                            </div>
+                        </div>
+
+                        <!-- 4. Video Motion & Transform Controls (Track V1 / V2) -->
+                        <div class="fx-group" id="fx-group-video-motion">
+                            <div class="fx-group-title"><i data-feather="move"></i> Motion (Transform & Orientation)</div>
+                            <div class="fx-row">
+                                <span>Scale (Zoom):</span>
+                                <input type="range" class="fx-input-range" id="fx-scale-slider" min="50" max="250" value="100" oninput="updateSelectedClipScale(this.value)">
+                                <span class="fx-val-badge" id="fx-scale-val">100%</span>
+                            </div>
+                            <div class="fx-row">
+                                <span>Position Y (Pan):</span>
+                                <input type="range" class="fx-input-range" id="fx-pos-slider" min="-100" max="100" value="0" oninput="updateSelectedClipPosY(this.value)">
+                                <span class="fx-val-badge" id="fx-pos-val">0</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:6px;">
+                                <span>Rotation (0°-360°):</span>
+                                <input type="range" class="fx-input-range" id="fx-rot-slider" min="0" max="360" step="1" value="0" oninput="updateSelectedClipRotation(this.value)">
+                                <span class="fx-val-badge" id="fx-rot-val">0°</span>
+                            </div>
+                            <div class="fx-row" style="margin-top:6px;">
+                                <span>Spin Presets:</span>
+                                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                    <button class="btn btn-secondary" style="font-size:11px; padding:3px 8px;" onclick="setClipRotationPreset(90)" title="90° Clockwise">90° ↷</button>
+                                    <button class="btn btn-secondary" style="font-size:11px; padding:3px 8px;" onclick="setClipRotationPreset(180)" title="180° Invert">180° 🔃</button>
+                                    <button class="btn btn-secondary" style="font-size:11px; padding:3px 8px;" onclick="setClipRotationPreset(270)" title="270° Counter-Clockwise">270° ↶</button>
+                                    <button class="btn btn-secondary" style="font-size:11px; padding:3px 8px;" onclick="setClipRotationPreset(0)" title="Reset to 0°/360°">Reset (0°/360°)</button>
+                                    <button class="btn btn-purge-secondary" style="font-size:11px; padding:3px 8px;" onclick="bakeSelectedTimelineClipMaster()" title="Losslessly Burn Rotated Upright Clip to Disk">💾 Bake</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="fx-group" id="fx-group-velocity">
+                            <div class="fx-group-title"><i data-feather="zap"></i> Velocity Ramp (Clip Speed)</div>
+                            <div class="fx-row">
+                                <span>Clip Speed:</span>
+                                <input type="range" class="fx-input-range" id="fx-speed-slider" min="0.2" max="3.0" step="0.1" value="1.0" oninput="updateSelectedClipSpeed(this.value)">
+                                <span class="fx-val-badge" id="fx-speed-val">1.0x</span>
+                            </div>
+                        </div>
+
+                        <div class="fx-group" id="fx-group-opacity">
+                            <div class="fx-group-title"><i data-feather="eye"></i> Opacity & Blending</div>
+                            <div class="fx-row">
+                                <span>Opacity:</span>
+                                <input type="range" class="fx-input-range" id="fx-op-slider" min="0" max="100" value="100" oninput="updateSelectedClipOpacity(this.value)">
+                                <span class="fx-val-badge" id="fx-op-val">100%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sub-view 3: Instagram Stickers & Typography Viewport -->
+                    <div id="p-subview-stickers" class="effect-controls-body" style="display:none;">
+                        <div class="fx-group">
+                            <div class="fx-group-title"><i data-feather="type"></i> Instagram Text Overlay</div>
+                            <input type="text" id="p-instagram-title-input" oninput="updateLiveInstagramTitle(this.value)" placeholder="e.g. Jaipur Vlog ✨ Drop A Like!" style="width:100%; padding:8px 12px; border-radius:6px; background:#0f172a; border:1px solid #334155; color:#fff; font-size:12.5px; margin-bottom:8px;">
+                            <div style="font-size:11px; color:#94a3b8;">Will be burned as an Instagram sticker banner in the exported sequence.</div>
+                        </div>
+                        <div class="fx-group">
+                            <div class="fx-group-title"><i data-feather="smile"></i> Quick Stickers</div>
+                            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                                <button class="btn btn-secondary" style="font-size:11px;" onclick="addInstagramStickerText(' 📍 Pushkar, RJ')">📍 Location Tag</button>
+                                <button class="btn btn-secondary" style="font-size:11px;" onclick="addInstagramStickerText(' @fullonthrottle')">@ Mention</button>
+                                <button class="btn btn-secondary" style="font-size:11px;" onclick="addInstagramStickerText(' #RoadTrip2026')"># Hashtag</button>
+                                <button class="btn btn-secondary" style="font-size:11px;" onclick="addInstagramStickerText(' ❤️ Like & Share')">❤️ Heartbeat</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="monitor-transport-bar">
+                        <div class="transport-buttons">
+                            <button class="t-btn" onclick="stepTimeline(-1.0)" title="Step Back 1s"><i data-feather="skip-back"></i></button>
+                            <button class="t-btn" onclick="document.getElementById('p-source-video').paused ? document.getElementById('p-source-video').play() : document.getElementById('p-source-video').pause()" title="Play/Pause Source"><i data-feather="play"></i></button>
+                            <button class="t-btn" onclick="stepTimeline(1.0)" title="Step Forward 1s"><i data-feather="skip-forward"></i></button>
+                        </div>
+                        <span id="p-source-timecode" style="font-size:11px; font-family:monospace; color:#38bdf8;">00:00:00:00</span>
+                    </div>
+                </div>
+
+                <!-- Top-Right: Program Monitor (Master Sequence Playback) -->
+                <div class="premiere-panel">
+                    <div class="panel-tab-header">
+                        <div class="panel-tab-group">
+                            <button class="panel-tab active"><i data-feather="tv"></i> Program Monitor: Master Sequence</button>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:11px; color:#94a3b8;">Fit / 100%</span>
+                            <span style="font-size:11px; color:#38bdf8; font-weight:700;">Full Res (1080p)</span>
+                        </div>
+                    </div>
+
+                    <div class="monitor-viewport-wrapper">
+                        <video id="p-program-video" class="monitor-video"></video>
+                        <!-- Secondary V2 Overlay Video Track Display -->
+                        <video id="p-program-v2-overlay" class="program-v2-overlay" muted playsinline style="display:none; position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; pointer-events:none; z-index:11;"></video>
+                        <!-- V3 Depth Title Live Display (RANN OF KUTCH | BHUJ | SOMNATH VLOG) -->
+                        <div id="p-program-depth-overlay" class="program-depth-overlay" style="display:none;">
+                            <div id="p-program-depth-text" class="program-depth-text">RANN OF KUTCH | BHUJ | SOMNATH VLOG</div>
+                        </div>
+                        <!-- Foreground Subject Cutout (Layer 10: In Front of Depth Text) -->
+                        <canvas id="p-program-foreground-canvas" class="program-foreground-canvas" style="display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; z-index:10;"></canvas>
+                        <!-- Premiere Pro Program Monitor HyperFrame Captions Overlay (Layer 12) -->
+                        <div id="p-hyperframe-caption-stage" class="hyperframe-caption-stage" style="position:absolute; inset:0; pointer-events:none; z-index:12;">
+                            <div id="p-hf-slot-bottom" class="hf-slot hf-slot-bottom"></div>
+                            <div id="p-hf-slot-top" class="hf-slot hf-slot-top"></div>
+                            <div id="p-hf-slot-left" class="hf-slot hf-slot-left"></div>
+                            <div id="p-hf-slot-right" class="hf-slot hf-slot-right"></div>
+                        </div>
+                        <!-- Multi-Track Audio Music Bed Player (A2 Track) -->
+                        <audio id="p-timeline-music-player" preload="auto" style="display:none;"></audio>
+                        <!-- Instagram 9:16 Phone Overlay -->
+                        <div class="instagram-phone-frame active" id="p-instagram-phone-frame">
+                            <div class="ig-frame-header">
+                                <span>Reels</span>
+                                <i data-feather="camera"></i>
+                            </div>
+                            <!-- Live Instagram Sticker & Typography Banner -->
+                            <div id="p-ig-live-text-banner" style="position:absolute; bottom:110px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.88); border:2px solid #38bdf8; border-radius:20px; padding:6px 16px; color:#fff; font-size:13px; font-weight:700; white-space:nowrap; z-index:10; pointer-events:none; display:none; box-shadow:0 8px 24px rgba(0,0,0,0.5);"></div>
+                            <div class="ig-frame-footer">
+                                <div class="ig-creator-pill">
+                                    <div class="ig-creator-av"></div>
+                                    <span>fullonthrottle • Follow</span>
+                                </div>
+                                <div class="ig-sound-pill">
+                                    <i data-feather="music"></i>
+                                    <span>Original Audio - Pushkar & Jaipur Vlog</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="monitor-transport-bar">
+                        <div class="transport-buttons">
+                            <button class="t-btn" onclick="seekTimelinePlayhead(0)" title="Go to Start"><i data-feather="chevrons-left"></i></button>
+                            <button class="t-btn" onclick="stepTimeline(-0.5)" title="Previous Cut / -0.5s"><i data-feather="skip-back"></i></button>
+                            <button class="t-btn play-btn" id="p-btn-play-pause" onclick="toggleTimelinePlayback()" title="Play/Pause Sequence (Space)"><i data-feather="play"></i></button>
+                            <button class="t-btn" onclick="stepTimeline(0.5)" title="Next Cut / +0.5s"><i data-feather="skip-forward"></i></button>
+                            <button class="t-btn" onclick="executeRazorCutAtPlayhead()" title="Split at Playhead (C)"><i data-feather="scissors"></i></button>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <span style="font-size:11px; color:#64748b;">Snap: ON</span>
+                            <span style="font-size:11px; color:#10b981; font-weight:700;">Audio: 48kHz Stereo</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lower Quadrants Split (Media Bin + Multi-Track NLE Timeline) -->
+            <div class="premiere-lower-split">
+                <!-- Bottom-Left: Project Media Bin & Instagram Filters -->
+                <div class="premiere-panel">
+                    <div class="panel-tab-header">
+                        <div class="panel-tab-group">
+                            <button class="panel-tab active" id="tab-bin-exports" onclick="setBinTab('exported')">
+                                <i data-feather="film"></i> Output Clips
+                            </button>
+                            <button class="panel-tab" id="tab-bin-raws" onclick="setBinTab('raw')">
+                                <i data-feather="hard-drive"></i> Raw Clips
+                            </button>
+                            <button class="panel-tab" id="tab-bin-filters" onclick="setBinTab('filters')">
+                                <i data-feather="aperture"></i> IG Filters
+                            </button>
+                            <button class="panel-tab" id="tab-bin-director" onclick="setBinTab('director')">
+                                <i data-feather="sliders"></i> AI Director (50+ FX)
+                            </button>
+                            <button class="panel-tab" id="tab-bin-music" onclick="setBinTab('music')">
+                                <i data-feather="music"></i> Music Library
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Bin Sub-view 1: Media List -->
+                    <div id="p-bin-media-view" class="media-bin-body" style="display:flex;">
+                        <div id="p-media-bin-list" style="display:flex; flex-direction:column; gap:8px; width:100%;">
+                            <!-- Populated dynamically via premiere.js -->
+                        </div>
+                    </div>
+
+                    <!-- Bin Sub-view 2: Instagram Filters Grid -->
+                    <div id="p-bin-filters-view" class="ig-filters-grid" style="display:none;">
+                        <div id="p-instagram-filters-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%;">
+                            <!-- Populated dynamically via premiere.js -->
+                        </div>
+                    </div>
+
+                    <!-- Bin Sub-view 3: AI Director Effects & Depth Text Quick View -->
+                    <div id="p-bin-director-view" class="director-bin-body" style="display:none; overflow-y:auto; padding:12px; height:calc(100% - 40px);">
+                        <!-- Rendered dynamically by director.js -->
+                    </div>
+
+                    <!-- Bin Sub-view 4: Music Bed Tracks -->
+                    <div id="p-bin-music-view" class="media-bin-body" style="display:none; padding:10px; overflow-y:auto; max-height:calc(100% - 40px);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding:6px 10px; background:rgba(30,41,59,0.7); border-radius:8px;">
+                            <span style="font-size:12px; font-weight:700; color:#c084fc;"><i data-feather="music"></i> Royalty-Free Music Library (28 Tracks)</span>
+                            <span style="font-size:11px; color:#94a3b8;">Click to replace or add to Track A2</span>
+                        </div>
+                        <div id="p-media-bin-music" style="display:flex; flex-direction:column; gap:8px; width:100%;">
+                            <!-- Populated dynamically via premiere.js -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom-Right: Multi-Track Timeline Sequence -->
+                <div class="premiere-timeline-panel">
+                    <!-- Timeline Tools Bar -->
+                    <div class="timeline-tools-bar">
+                        <div class="tools-group">
+                            <button class="tool-btn active" data-tool="select" onclick="setEditorTool('select')" title="Selection Tool (V)"><i data-feather="mouse-pointer"></i></button>
+                            <button class="tool-btn" data-tool="razor" onclick="setEditorTool('razor')" title="Razor Cut Tool (C)"><i data-feather="scissors"></i></button>
+                            <button class="tool-btn" data-tool="ripple" onclick="setEditorTool('ripple')" title="Ripple Edit (B)"><i data-feather="align-left"></i></button>
+                            <button class="tool-btn" data-tool="text" onclick="setEditorTool('text')" title="Text Tool (T)"><i data-feather="type"></i></button>
+                            <button class="tool-btn" onclick="deleteSelectedTimelineClip()" title="Delete Selected Clip (Del)"><i data-feather="trash-2"></i></button>
+                            <button class="tool-btn" onclick="clearTimeline()" title="Clear Timeline / Remove All Clips (Ctrl+A then Del)" style="color:#f87171;"><i data-feather="trash"></i></button>
+                            <button class="tool-btn" onclick="rippleDeleteAllTimelineGaps()" title="Snap to 0:00 / Ripple Delete Gaps (Magnet)" style="color:#38bdf8;"><i data-feather="chevrons-left"></i></button>
+                            <div style="width:1px; height:18px; background:rgba(255,255,255,0.15); margin:0 4px;"></div>
+                            <button class="tool-btn" id="btn-timeline-undo" onclick="undoTimelineAction()" title="Undo (Ctrl+Z)"><i data-feather="rotate-ccw"></i></button>
+                            <button class="tool-btn" id="btn-timeline-redo" onclick="redoTimelineAction()" title="Redo (Ctrl+Y)"><i data-feather="rotate-cw"></i></button>
+                            <div style="width:1px; height:18px; background:rgba(255,255,255,0.15); margin:0 4px;"></div>
+                            <button class="tool-btn" onclick="loadNClipsMultiTrackSequence(9)" title="Load 9 Clips Sequence" style="font-size:11px; font-weight:700; color:#38bdf8; width:auto; padding:0 6px;">+9</button>
+                            <button class="tool-btn" onclick="loadNClipsMultiTrackSequence(12)" title="Load 12 Clips Sequence" style="font-size:11px; font-weight:700; color:#38bdf8; width:auto; padding:0 6px;">+12</button>
+                            <button class="tool-btn" onclick="loadSelectedClipsToTimeline()" title="Load Selected Media Pool Clips to Timeline" style="font-size:10.5px; font-weight:700; color:#10b981; width:auto; padding:0 6px;">+Sel</button>
+                        </div>
+
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span style="font-size:11px; color:#94a3b8;">Zoom:</span>
+                            <button class="t-btn" onclick="timelineZoomPxPerSec=Math.max(10, timelineZoomPxPerSec-5); renderTimelineRuler(); renderTimelineTracks();">-</button>
+                            <button class="t-btn" onclick="timelineZoomPxPerSec=Math.min(60, timelineZoomPxPerSec+5); renderTimelineRuler(); renderTimelineTracks();">+</button>
+                        </div>
+                    </div>
+
+                    <!-- Timeline Body with Contained Playhead -->
+                    <div class="timeline-body-container">
+                        <!-- Draggable Red Playhead Line (Contained within Timeline) -->
+                        <div class="timeline-playhead-line" id="p-timeline-playhead">
+                            <div class="timeline-playhead-head"></div>
+                        </div>
+
+                        <!-- Time Ruler -->
+                        <div class="timeline-ruler" id="p-timeline-ruler">
+                            <!-- Ruler ticks rendered by JS -->
+                        </div>
+
+                        <!-- Multi-Track Canvas -->
+                        <div class="timeline-tracks-scroll" oncontextmenu="showTimelineTrackContextMenu(event)">
+                            <!-- Video Track V3 (Titles & Stickers) -->
+                            <div class="track-lane">
+                                <div class="track-header">
+                                    <span>V3 • Titles</span>
+                                    <div class="track-controls">
+                                        <button class="trk-btn" id="trk-btn-lock-V3" onclick="toggleTrackLock('V3')" title="Toggle Lock"><i data-feather="lock"></i></button>
+                                    </div>
+                                </div>
+                                <div class="track-content" id="track-content-V3"></div>
+                            </div>
+
+                            <!-- Video Track V2 (B-Roll & Overlays) -->
+                            <div class="track-lane">
+                                <div class="track-header">
+                                    <span>V2 • Overlay</span>
+                                    <div class="track-controls">
+                                        <button class="trk-btn" id="trk-btn-mute-V2" onclick="toggleTrackMute('V2')" title="Mute Track">M</button>
+                                    </div>
+                                </div>
+                                <div class="track-content" id="track-content-V2"></div>
+                            </div>
+
+                            <!-- Video Track V1 (Main Footage) -->
+                            <div class="track-lane">
+                                <div class="track-header">
+                                    <span>V1 • Master</span>
+                                    <div class="track-controls">
+                                        <button class="trk-btn" id="trk-btn-mute-V1" onclick="toggleTrackMute('V1')" title="Mute Track">M</button>
+                                    </div>
+                                </div>
+                                <div class="track-content" id="track-content-V1"></div>
+                            </div>
+
+                            <!-- Audio Track A1 (Dialogue / Voice) -->
+                            <div class="track-lane">
+                                <div class="track-header">
+                                    <span>A1 • Voice</span>
+                                    <div class="track-controls">
+                                        <button class="trk-btn" id="trk-btn-mute-A1" onclick="toggleTrackMute('A1')" title="Mute Audio">M</button>
+                                        <button class="trk-btn" id="trk-btn-solo-A1" onclick="toggleTrackSolo('A1')" title="Solo Audio">S</button>
+                                    </div>
+                                </div>
+                                <div class="track-content" id="track-content-A1"></div>
+                            </div>
+
+                            <!-- Audio Track A2 (Music & Soundtrack) -->
+                            <div class="track-lane">
+                                <div class="track-header">
+                                    <span>A2 • Music</span>
+                                    <div class="track-controls">
+                                        <button class="trk-btn" id="trk-btn-mute-A2" onclick="toggleTrackMute('A2')" title="Mute Audio">M</button>
+                                        <button class="trk-btn" id="trk-btn-solo-A2" onclick="toggleTrackSolo('A2')" title="Solo Audio">S</button>
+                                    </div>
+                                </div>
+                                <div class="track-content" id="track-content-A2"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: AI Director FX Studio (50+ Effects, Transitions & Bold Text Behind Person) -->
+    <div id="workspace-director" class="workspace-tab">
+        <div class="director-workspace">
+            <!-- Top Hero Banner -->
+            <div class="director-hero-header">
+                <div class="director-hero-info">
+                    <div class="director-hero-icon">
+                        <i data-feather="sliders"></i>
+                    </div>
+                    <div class="director-hero-text">
+                        <h1>AI Director FX Studio & Transition Engine</h1>
+                        <p>Direct creative control over 50+ vlog & cinema transitions, dynamic effects, and bold depth typography behind subjects.</p>
+                    </div>
+                </div>
+                <div class="director-hero-actions">
+                    <button class="btn btn-primary" style="background: linear-gradient(135deg, #f43f5e, #e11d48); border: none; font-weight: 700; color: #fff; box-shadow: 0 4px 12px rgba(244,63,94,0.35);" onclick="playShowcase50Master()" title="Play 2-Minute Master Showcase with all 50 Director Effects Burned In">
+                        <i data-feather="play-circle"></i> ▶ Play 50-Effects Master (2:00)
+                    </button>
+                    <div class="director-stat-pill">
+                        <span class="pulse-dot"></span>
+                        <span id="director-active-stat-count">11 / 50 Active</span>
+                    </div>
+                    <button class="btn btn-secondary" style="border-color: #38bdf8; color: #38bdf8; font-weight: 700; background: rgba(56, 189, 248, 0.1);" onclick="applyDirectorPreset('anirban')" title="Apply Anirban's Saved 50 Effects & Rann of Kutch Depth Text">
+                        <i data-feather="star"></i> ⭐ Anirban Preset
+                    </button>
+                    <button class="btn btn-secondary" style="border-color: #10b981; color: #34d399; font-weight: 700; background: rgba(16, 185, 129, 0.1);" onclick="saveCurrentAsAnirbanPreset()" title="Save currently configured effects and text permanently">
+                        <i data-feather="save"></i> 💾 Save as Anirban Preset
+                    </button>
+                    <button class="btn btn-secondary" onclick="applyDirectorPreset('vlog')">
+                        <i data-feather="zap"></i> ⚡ Viral Vlog
+                    </button>
+                    <button class="btn btn-secondary" onclick="applyDirectorPreset('cinematic')">
+                        <i data-feather="film"></i> 🎬 Cinema Pro
+                    </button>
+                    <button class="btn btn-secondary" style="border-color:#475569; color:#94a3b8;" onclick="applyDirectorPreset('reset_all')">
+                        <i data-feather="rotate-ccw"></i> Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- FLAGSHIP: DYNAMIC BOLD TEXT BEHIND PERSON (Depth Typography & Neon Studio) -->
+            <section class="depth-text-panel" style="display: flex; flex-direction: column; gap: 18px; min-height: fit-content; height: auto;">
+                <div class="depth-header-row">
+                    <div class="depth-title-group">
+                        <span class="depth-badge">Flagship Feature</span>
+                        <h2>Bold Text Appearing Behind Person (Depth Title & Neon Spread)</h2>
+                    </div>
+                    <div class="depth-toggle-wrapper">
+                        <span style="font-size: 13px; font-weight: 700; color: #cbd5e1;">Enable Effect</span>
+                        <label class="switch">
+                            <input type="checkbox" id="depth-main-toggle" checked onchange="onDepthTextParamChange('enabled', this.checked)">
+                            <span class="slider-switch"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="depth-body-grid">
+                    <!-- Left: Real-Time Interactive Canvas Preview -->
+                    <div class="depth-canvas-preview-box">
+                        <div class="depth-preview-badges">
+                            <span class="preview-pill"><i data-feather="layers" style="width:11px; height:11px;"></i> Depth Layer: Behind Subject</span>
+                            <span class="preview-pill" style="color:#38bdf8; border-color:#0284c7;">Interactive 60 FPS Preview</span>
+                        </div>
+
+                        <!-- Simulated Subject Silhouette / Mask -->
+                        <div class="simulated-person-silhouette">
+                            <div class="simulated-person-head"></div>
+                            <span class="simulated-person-label">Foreground Subject</span>
+                        </div>
+
+                        <!-- Live Rendered Depth Text Behind Person -->
+                        <div class="depth-live-text-layer" id="depth-live-text">
+                            RANN OF KUTCH | BHUJ | SOMNATH VLOG
+                        </div>
+                    </div>
+
+                    <!-- Right: Precision Controls -->
+                    <div class="depth-controls-column">
+                        <!-- Text Input & Quick Suggestions -->
+                        <div class="control-field-row">
+                            <label>Text Content <span>(Displays in massive bold typography behind subject)</span></label>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <input type="text" class="control-input-text" id="depth-input-text" value="RANN OF KUTCH | BHUJ | SOMNATH VLOG" placeholder="e.g. RANN OF KUTCH | BHUJ | SOMNATH VLOG" oninput="onDepthTextParamChange('text', this.value)" style="flex: 1;">
+                                <button class="btn btn-primary" id="btn-save-depth-title" onclick="saveDepthTextExplicitly()" title="Click to register and permanently save title changes" style="background: #10b981; border: none; padding: 8px 14px; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border-radius: 6px; font-size: 12px; color: #fff;">
+                                    <i data-feather="save"></i> Save Title
+                                </button>
+                            </div>
+                            <div class="swatches-row" style="margin-top: 6px;">
+                                <span style="font-size: 11px; color: #64748b; font-weight: 600;">Quick Ideas:</span>
+                                <button class="btn-micro" onclick="setDepthPresetText('RANN OF KUTCH | BHUJ | SOMNATH VLOG')">BHUJ | SOMNATH VLOG</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('RANN OF KUTCH | SOMNATH')">KUTCH | SOMNATH</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('RANN OF KUTCH')">RANN OF KUTCH</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('TRIP TO KUTCH')">TRIP TO KUTCH</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('JAIPUR VLOG')">JAIPUR VLOG</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('DAY 1')">DAY 1</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('EXPLORE')">EXPLORE</button>
+                                <button class="btn-micro" onclick="setDepthPresetText('BEHIND THE SCENES')">BTS</button>
+                            </div>
+                        </div>
+
+                        <!-- Font Family & Position -->
+                        <div class="control-grid-2col" style="grid-template-columns: 1fr 1.35fr;">
+                            <div class="control-field-row">
+                                <label>Font Family</label>
+                                <select class="control-select" id="depth-select-font" onchange="onDepthTextParamChange('font', this.value)">
+                                    <option value="Montserrat" selected>Montserrat (Heavy 900)</option>
+                                    <option value="Impact">Impact (Classic Bold)</option>
+                                    <option value="Bebas Neue">Bebas Neue (Tall Display)</option>
+                                    <option value="Anton">Anton (Heavy Headline)</option>
+                                    <option value="Arial Black">Arial Black (Block)</option>
+                                    <option value="Outfit">Outfit (Creator Bold)</option>
+                                    <option value="Space Grotesk">Space Grotesk (Tech)</option>
+                                </select>
+                            </div>
+
+                            <div class="control-field-row">
+                                <label>Vertical Position</label>
+                                <div class="position-pills">
+                                    <button class="pos-btn" data-pos="head" onclick="setDepthPosition('head')" title="Behind Head">Head</button>
+                                    <button class="pos-btn active" data-pos="center" onclick="setDepthPosition('center')" title="Chest Level">Chest</button>
+                                    <button class="pos-btn" data-pos="lower" onclick="setDepthPosition('lower')" title="Waist Level">Waist</button>
+                                    <button class="pos-btn" data-pos="wallpaper" onclick="setDepthPosition('wallpaper')" title="Full Background Wallpaper">Wall</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sliders: Size & Complete Spread (Letter Spacing) -->
+                        <div class="control-grid-2col">
+                            <div class="control-field-row">
+                                <label>Text Size <span class="val-badge" id="depth-val-size">110px</span></label>
+                                <input type="range" id="depth-range-size" min="40" max="220" value="110" oninput="document.getElementById('depth-val-size').innerText = this.value + 'px'; onDepthTextParamChange('size', parseInt(this.value))">
+                            </div>
+
+                            <div class="control-field-row">
+                                <label>Complete Spread (Tracking) <span class="val-badge" id="depth-val-spread">8px</span></label>
+                                <input type="range" id="depth-range-spread" min="-4" max="30" value="8" oninput="document.getElementById('depth-val-spread').innerText = this.value + 'px'; onDepthTextParamChange('spread', parseInt(this.value))">
+                            </div>
+                        </div>
+
+                        <!-- Text Color & Neon Glow -->
+                        <div class="control-grid-2col">
+                            <div class="control-field-row">
+                                <label>Text Fill Color</label>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <input type="color" id="depth-picker-color" value="#FFFFFF" style="width:36px; height:32px; border:none; background:none; cursor:pointer;" onchange="setDepthColor(this.value)">
+                                    <div class="swatches-row">
+                                        <div class="swatch-circle swatch-text active" data-color="#FFFFFF" style="background:#FFFFFF;" onclick="setDepthColor('#FFFFFF')"></div>
+                                        <div class="swatch-circle swatch-text" data-color="#FACC15" style="background:#FACC15;" onclick="setDepthColor('#FACC15')"></div>
+                                        <div class="swatch-circle swatch-text" data-color="#EF4444" style="background:#EF4444;" onclick="setDepthColor('#EF4444')"></div>
+                                        <div class="swatch-circle swatch-text" data-color="#38BDF8" style="background:#38BDF8;" onclick="setDepthColor('#38BDF8')"></div>
+                                        <div class="swatch-circle swatch-text" data-color="#E2E8F0" style="background:#E2E8F0;" onclick="setDepthColor('#E2E8F0')"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="control-field-row">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <label style="margin: 0;">Neon Glow Halo</label>
+                                    <label class="switch" style="transform: scale(0.75);">
+                                        <input type="checkbox" id="depth-toggle-neon" checked onchange="onDepthTextParamChange('neon_enabled', this.checked)">
+                                        <span class="slider-switch"></span>
+                                    </label>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+                                    <input type="color" id="depth-picker-neon" value="#00F2FE" style="width:36px; height:32px; border:none; background:none; cursor:pointer;" onchange="setDepthNeonColor(this.value)">
+                                    <div class="swatches-row">
+                                        <div class="swatch-circle swatch-neon active" data-color="#00F2FE" style="background:#00F2FE; box-shadow:0 0 8px #00F2FE;" onclick="setDepthNeonColor('#00F2FE')"></div>
+                                        <div class="swatch-circle swatch-neon" data-color="#10B981" style="background:#10B981; box-shadow:0 0 8px #10B981;" onclick="setDepthNeonColor('#10B981')"></div>
+                                        <div class="swatch-circle swatch-neon" data-color="#EC4899" style="background:#EC4899; box-shadow:0 0 8px #EC4899;" onclick="setDepthNeonColor('#EC4899')"></div>
+                                        <div class="swatch-circle swatch-neon" data-color="#F59E0B" style="background:#F59E0B; box-shadow:0 0 8px #F59E0B;" onclick="setDepthNeonColor('#F59E0B')"></div>
+                                        <div class="swatch-circle swatch-neon" data-color="#8B5CF6" style="background:#8B5CF6; box-shadow:0 0 8px #8B5CF6;" onclick="setDepthNeonColor('#8B5CF6')"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sliders: Neon Radius & Opacity -->
+                        <div class="control-grid-2col">
+                            <div class="control-field-row">
+                                <label>Neon Glow Radius <span class="val-badge" id="depth-val-glow">24px</span></label>
+                                <input type="range" id="depth-range-glow" min="0" max="50" value="24" oninput="document.getElementById('depth-val-glow').innerText = this.value + 'px'; onDepthTextParamChange('glow_radius', parseInt(this.value))">
+                            </div>
+
+                            <div class="control-field-row">
+                                <label>Depth Opacity <span class="val-badge" id="depth-val-opacity">95%</span></label>
+                                <input type="range" id="depth-range-opacity" min="20" max="100" value="95" oninput="document.getElementById('depth-val-opacity').innerText = this.value + '%'; onDepthTextParamChange('opacity', parseFloat((this.value/100).toFixed(2)))">
+                            </div>
+                        </div>
+
+                        <!-- Sync Bar -->
+                        <div class="depth-pipeline-sync-bar">
+                            <span><i data-feather="check-circle" style="width:14px; height:14px; vertical-align:middle; margin-right:4px;"></i> Linked to Grid 9 (Virtual Studio Matte) & Grid 11 (AI Director)</span>
+                            <span class="sync-tag">ARMED IN PIPELINE</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION: TOP 50 EFFECTS & TRANSITIONS SUITE -->
+            <section class="fx-suite-section">
+                <!-- Toolbar: Search, Category Filters, Quick Actions -->
+                <div class="fx-toolbar">
+                    <div class="fx-search-box">
+                        <i data-feather="search" style="width:14px; height:14px; color:#64748b;"></i>
+                        <input type="text" placeholder="Search 50 effects & transitions..." oninput="filterEffectsBySearch(this.value)">
+                    </div>
+
+                    <div class="fx-category-tabs">
+                        <button class="fx-cat-pill active" data-cat="all" onclick="filterEffectsByCategory('all')">All (50)</button>
+                        <button class="fx-cat-pill" data-cat="camera_motion" onclick="filterEffectsByCategory('camera_motion')">Camera Motion (10)</button>
+                        <button class="fx-cat-pill" data-cat="speed_pacing" onclick="filterEffectsByCategory('speed_pacing')">Speed & Pacing (8)</button>
+                        <button class="fx-cat-pill" data-cat="masking_splits" onclick="filterEffectsByCategory('masking_splits')">Masking & Splits (8)</button>
+                        <button class="fx-cat-pill" data-cat="lighting_optics" onclick="filterEffectsByCategory('lighting_optics')">Lighting & Optics (8)</button>
+                        <button class="fx-cat-pill" data-cat="film_emulation" onclick="filterEffectsByCategory('film_emulation')">Film Emulation (7)</button>
+                        <button class="fx-cat-pill" data-cat="audio_transitions" onclick="filterEffectsByCategory('audio_transitions')">Audio Cuts (5)</button>
+                        <button class="fx-cat-pill" data-cat="typography_motion" onclick="filterEffectsByCategory('typography_motion')">Typography & Motion (4)</button>
+                    </div>
+                </div>
+
+                <!-- 50 Effects Cards Grid -->
+                <div class="fx-cards-grid" id="fx-cards-grid">
+                    <!-- Populated dynamically by director.js -->
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- HyperFrames Motion Graphics Studio Modal (HTML/CSS/JS) -->
+    <div class="hyperframes-modal-backdrop" id="hyperframes-modal" style="display: none;">
+        <div class="hyperframes-modal-card">
+            <div class="hf-modal-header">
+                <div class="hf-header-title">
+                    <div class="hf-badge"><i data-feather="layers"></i> HYPERFRAMES</div>
+                    <div>
+                        <h2>Motion Graphics Studio (HTML/CSS/JavaScript)</h2>
+                        <p class="hf-subtitle">Inspired by HeyGen HyperFrames: Code-driven animated overlays, telemetry HUDs & kinetic lower-thirds</p>
+                    </div>
+                </div>
+                <div class="hf-header-actions">
+                    <button class="btn btn-secondary" onclick="copyHyperframeCode()"><i data-feather="copy"></i> Copy Code</button>
+                    <button class="btn btn-secondary" onclick="applyHyperframeToPlayer()"><i data-feather="eye"></i> Preview on Player</button>
+                    <button class="btn btn-primary" style="background: linear-gradient(135deg, #a855f7, #6366f1); border: none;" onclick="burnHyperframeToVideo()"><i data-feather="film"></i> Burn into Vlog Video</button>
+                    <button class="icon-btn close-modal-btn" onclick="closeHyperframesStudio()"><i data-feather="x"></i></button>
+                </div>
+            </div>
+
+            <div class="hf-modal-body">
+                <!-- Left: Live 16:9 Canvas / Preview Screen -->
+                <div class="hf-preview-pane">
+                    <div class="hf-toolbar">
+                        <div class="hf-preset-selector-group">
+                            <label>Preset:</label>
+                            <select id="hf-preset-select" onchange="onHyperframePresetChange(this.value)">
+                                <option value="gopro_telemetry_hud">GoPro Kinetic Action Telemetry HUD</option>
+                                <option value="youtube_glass_lowerthird">YouTube Creator Glassmorphism Lower-Third</option>
+                                <option value="cinematic_expedition_title">Cinematic Minimalist Expedition Title</option>
+                            </select>
+                        </div>
+                        <div class="hf-aspect-toggle">
+                            <span class="active">16:9 Landscape</span>
+                        </div>
+                    </div>
+
+                    <div class="hf-screen-container">
+                        <div class="hf-screen-bg">
+                            <!-- Simulated active background video or color -->
+                            <div class="hf-simulated-video"></div>
+                            <!-- Live HyperFrame Rendering Sandbox -->
+                            <div class="hf-live-render-host" id="hf-live-render-host"></div>
+                        </div>
+                    </div>
+                    <div class="hf-preview-footer">
+                        <span><i data-feather="activity"></i> 60 FPS Real-Time CSS3 Spring Physics & DOM State</span>
+                        <button class="btn-micro" onclick="reloadHyperframePreview()"><i data-feather="refresh-cw"></i> Replay Animation</button>
+                    </div>
+                </div>
+
+                <!-- Right: Interactive Code Editor (HTML / CSS / JS tabs) -->
+                <div class="hf-editor-pane">
+                    <div class="hf-editor-tabs">
+                        <button class="hf-tab active" id="tab-html" onclick="switchHfTab('html')">HTML5</button>
+                        <button class="hf-tab" id="tab-css" onclick="switchHfTab('css')">CSS3 Keyframes</button>
+                        <button class="hf-tab" id="tab-js" onclick="switchHfTab('js')">JavaScript</button>
+                        <button class="btn-micro update-btn" onclick="updateLiveHfFromEditor()"><i data-feather="play"></i> Run Code</button>
+                    </div>
+                    <div class="hf-code-container">
+                        <textarea id="hf-code-html" class="hf-code-textarea" spellcheck="false" placeholder="Enter HTML..."></textarea>
+                        <textarea id="hf-code-css" class="hf-code-textarea" style="display:none;" spellcheck="false" placeholder="Enter CSS..."></textarea>
+                        <textarea id="hf-code-js" class="hf-code-textarea" style="display:none;" spellcheck="false" placeholder="Enter JS..."></textarea>
+                    </div>
+                    <div class="hf-editor-footer">
+                        <span>Edit HTML, CSS, or JS above and click <strong>Run Code</strong> to preview live in 60 FPS</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Full Media Audit & Edit Plan Confirmation Modal -->
+    <div class="audit-modal-backdrop" id="media-audit-modal" style="display: none;">
+        <div class="audit-modal-card">
+            <div class="audit-modal-header">
+                <div class="audit-header-title">
+                    <div class="audit-badge"><i data-feather="clipboard"></i> PRE-RENDER AUDIT</div>
+                    <div>
+                        <h2>📋 Media Audit & Edit Execution Plan</h2>
+                        <p class="audit-subtitle">Review ingested media breakdown, chronological verification, and 12-stage active toggle settings before rendering.</p>
+                    </div>
+                </div>
+                <button class="icon-btn close-modal-btn" onclick="closeMediaAuditModal()"><i data-feather="x"></i></button>
+            </div>
+
+            <div class="audit-modal-body">
+                <!-- Section 1: Media Breakdown & Timeline Integrity -->
+                <div class="audit-section">
+                    <div class="audit-section-title">
+                        <i data-feather="film"></i>
+                        <span>Ingested Media Breakdown & Chronological Integrity</span>
+                        <span class="audit-status-pill green"><i data-feather="check-circle"></i> 100% Chronological Order Verified</span>
+                    </div>
+                    <div class="audit-stats-grid">
+                        <div class="audit-kpi-card">
+                            <span class="audit-kpi-label"><i data-feather="layers"></i> Total Media</span>
+                            <span class="audit-kpi-val" id="audit-total-files">250 Files</span>
+                            <span class="audit-kpi-sub" id="audit-files-sub">61 Videos • 189 Photos</span>
+                        </div>
+                        <div class="audit-kpi-card">
+                            <span class="audit-kpi-label"><i data-feather="clock"></i> Total Video Runtime</span>
+                            <span class="audit-kpi-val" id="audit-video-dur">73m 7s</span>
+                            <span class="audit-kpi-sub" id="audit-video-dur-sub">4,387 sec uncut audio/video</span>
+                        </div>
+                        <div class="audit-kpi-card">
+                            <span class="audit-kpi-label"><i data-feather="calendar"></i> Authentic Date Span</span>
+                            <span class="audit-kpi-val" id="audit-date-span" style="font-size:13px; line-height:1.3;">31-Oct to 17-Nov-2026</span>
+                            <span class="audit-kpi-sub">Indian Standard Time (IST)</span>
+                        </div>
+                        <div class="audit-kpi-card">
+                            <span class="audit-kpi-label"><i data-feather="shield-check"></i> Clip Integrity Rule</span>
+                            <span class="audit-kpi-val" style="color:#22c55e;">0 Videos Skipped</span>
+                            <span class="audit-kpi-sub">0 Mid-Clip Cuts (100% Preserved)</span>
+                        </div>
+                    </div>
+                    
+                    <div class="audit-meta-row">
+                        <div class="audit-meta-item">
+                            <i data-feather="smartphone"></i>
+                            <span id="audit-camera-formats"><strong>Camera Formats:</strong> 48 iPhone (1080p HEVC Main 10) + 25 Android (1080p/720p H.264)</span>
+                        </div>
+                        <div class="audit-meta-item">
+                            <i data-feather="eye"></i>
+                            <span><strong>Computer Vision:</strong> OpenCV Saliency & Skin-Tone Centered Collages (4.0s - 5.0s holds)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: 12-Stage Edit Execution Plan -->
+                <div class="audit-section">
+                    <div class="audit-section-title">
+                        <i data-feather="cpu"></i>
+                        <span>12-Stage Edit Pipeline Plan (Based on Your Active Toggles)</span>
+                        <span class="audit-status-pill blue"><i data-feather="sliders"></i> Strict Toggle Obedience</span>
+                    </div>
+                    <div class="audit-stages-list" id="audit-stages-list">
+                        <!-- Populated dynamically by JavaScript -->
+                    </div>
+                </div>
+
+                <!-- Section 3: Render Mode & Proxy Monitor -->
+                <div class="audit-section render-config-section">
+                    <div class="audit-section-title">
+                        <i data-feather="zap"></i>
+                        <span>Export Mode & Live Playback Monitor</span>
+                    </div>
+                    <div class="audit-render-options">
+                        <div class="audit-render-card active" id="audit-mode-fast" onclick="selectAuditRenderMode('fast_preview')">
+                            <div class="audit-render-radio"></div>
+                            <div class="audit-render-info">
+                                <div class="audit-render-name">⚡ Fast Preview Mode (&lt; 10 Mins Max)</div>
+                                <div class="audit-render-desc">540p Proxy at ~7.6x speed with Ultrafast CRF 23. Complete 63-minute movie preview in ~8.2 minutes!</div>
+                            </div>
+                            <span class="audit-speed-badge">~7.6x Realtime</span>
+                        </div>
+                        <div class="audit-render-card" id="audit-mode-full" onclick="selectAuditRenderMode('full')">
+                            <div class="audit-render-radio"></div>
+                            <div class="audit-render-info">
+                                <div class="audit-render-name">🏆 Full Master Feature Movie (1080p)</div>
+                                <div class="audit-render-desc">1080p Full HD at CRF 17 High-Profile (35 Mbps Broadcast Quality). Ideal for final YouTube release.</div>
+                            </div>
+                            <span class="audit-speed-badge full">CRF 17 Master</span>
+                        </div>
+                    </div>
+                    <div class="audit-monitor-note">
+                        <i data-feather="tv"></i>
+                        <span><strong>Live Render Monitor:</strong> Displays live encoding frame at <strong>25% Premiere Pro Playback Resolution (480x270 proxy)</strong> with zero CPU overhead. Final file stamped with authentic <strong>Indian Standard Time (IST, UTC+05:30)</strong>.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="audit-modal-footer">
+                <button class="btn btn-secondary" onclick="closeMediaAuditModal()">
+                    <i data-feather="arrow-left"></i> Adjust Toggles / Back
+                </button>
+                <button class="btn btn-primary audit-confirm-btn" id="audit-confirm-btn" onclick="executePipelineAfterAudit()">
+                    <i data-feather="zap"></i> Confirm & Start Rendering
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stage 0 (Pre-Stage-1) Dynamic Video Collage Count Gate Modal -->
+    <div class="completion-modal-backdrop" id="stage0-vc-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 600px; text-align: center;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(56, 189, 248, 0.25) 0%, transparent 70%);"></div>
+            <h2 class="completion-title" style="margin: 0 0 8px 0; font-size: 20px;">🎬 VIDEO COLLAGE PLAN FOR THIS VLOG</h2>
+            <p id="s0-vc-summary" style="font-size: 13.5px; color: #cbd5e1; margin: 0 0 18px 0; line-height: 1.5;">
+                Analyzing vlog duration to recommend vlogger-centered video collages...
+            </p>
+            <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px;">
+                <button class="btn btn-secondary" onclick="submitStage0CollageDecision(0)">0 (Skip)</button>
+                <button class="btn btn-secondary" onclick="submitStage0CollageDecision(5)">5 Collages</button>
+                <button class="btn btn-secondary" onclick="submitStage0CollageDecision(10)">10 Collages</button>
+                <button class="btn btn-secondary" onclick="submitStage0CollageDecision(15)">15 Collages</button>
+                <button class="btn btn-secondary" onclick="submitStage0CollageDecision(20)">20 Collages</button>
+            </div>
+            <div style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 16px;">
+                <label for="s0-vc-custom" style="font-size: 13px; color: #cbd5e1; font-weight: 600;">Custom count (0–20):</label>
+                <input type="number" id="s0-vc-custom" min="0" max="20" value="15" style="width: 72px; padding: 6px 10px; border-radius: 8px; border: 1.5px solid rgba(56, 189, 248, 0.5); background: rgba(15, 23, 42, 0.9); color: #f8fafc; font-size: 14px; font-weight: 700; text-align: center;">
+                <button class="btn btn-primary" style="padding: 6px 14px; font-size: 12.5px;" onclick="submitStage0CustomCollages()">Apply &amp; Start</button>
+            </div>
+            <button class="btn btn-success" id="btn-s0-use-rec" style="background: #10b981; border-color: #10b981; padding: 12px 26px; font-size: 14px; font-weight: 700;" onclick="submitStage0RecommendedCollages()">
+                ✨ Use Recommended &amp; Start Stages 1–12
+            </button>
+        </div>
+    </div>
+
+    <!-- 20-Style Video Collage Studio Modal -->
+    <div class="completion-modal-backdrop" id="video-collage-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 820px; text-align: left;">
+            <button class="completion-close-icon" onclick="closeVideoCollageModal()"><i data-feather="x"></i></button>
+            <h2 class="completion-title" style="margin: 0 0 6px 0; font-size: 20px;">🎬 20 VIDEO COLLAGE FORMATS (VLOGGER-CENTERED)</h2>
+            <p style="margin: 0 0 14px 0; font-size: 12.5px; color: #94a3b8;">Auto-detects speaker face center so the vlogger is always kept centered and never cut off. Uses your selected video clips (or auto-picks up to 4).</p>
+            <div id="video-collage-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 240px; overflow-y: auto; margin-bottom: 12px;"></div>
+            <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 10px; padding: 12px; margin-bottom: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span id="vc-auto-plan-summary" style="font-size: 12.5px; color: #cbd5e1;">Analyze your full vlog duration to get the recommended video collage count &amp; choose which ones to generate.</span>
+                    <button class="btn btn-primary" id="btn-vc-auto-plan" style="padding: 6px 14px; font-size: 12px;" onclick="loadAutoVideoCollagePlan()">📊 Analyze Vlog &amp; Recommend</button>
+                </div>
+                <div id="vc-auto-plan-list" style="display: none; max-height: 150px; overflow-y: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 6px;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                <span id="video-collage-selected-label" style="font-size: 13px; color: #38bdf8; font-weight: 600;">Selected: 1. Split-Screen</span>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn btn-primary" id="btn-vc-gen-selected-plan" style="display: none; padding: 10px 16px; font-weight: 700;" onclick="generateAutoPlannedVideoCollages()">✨ Generate Selected Plan</button>
+                    <button class="btn btn-success" id="btn-render-video-collage" style="background: #10b981; border-color: #10b981; padding: 10px 20px; font-weight: 700;" onclick="generateSelectedVideoCollage()">
+                        ⚡ Render Video Collage
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stage 3 Retake, Filler & Silence (>1s) Approval Modal -->
+    <div class="completion-modal-backdrop" id="stage3-retake-modal" style="display: none; z-index: 99999; padding: 0;">
+        <div class="completion-modal-card" style="width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; margin: 0; text-align: left; display: flex; flex-direction: column;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, transparent 70%);"></div>
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+                <div style="width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #ef4444); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px;">✂️</div>
+                <div>
+                    <h2 class="completion-title" style="margin: 0; font-size: 19px;">STAGE 3 REVIEW: RETAKES, FILLERS &amp; SILENCES (&gt;1s)</h2>
+                    <p style="margin: 2px 0 0 0; font-size: 12.5px; color: #94a3b8;">Review detected retakes &amp; choose which trims to merge cleanly into your Premiere XML and MP4.</p>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0;">
+                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 10px; text-align: center;">
+                    <div style="font-size: 11px; color: #94a3b8;">RETAKES FOUND</div>
+                    <div id="s3-retakes-count" style="font-size: 22px; font-weight: 800; color: #fbbf24;">0</div>
+                </div>
+                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 10px; padding: 10px; text-align: center;">
+                    <div style="font-size: 11px; color: #94a3b8;">FILLERS FOUND</div>
+                    <div id="s3-fillers-count" style="font-size: 22px; font-weight: 800; color: #38bdf8;">0</div>
+                </div>
+                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(139, 92, 246, 0.35); border-radius: 10px; padding: 10px; text-align: center;">
+                    <div style="font-size: 11px; color: #94a3b8;">SILENCES (&gt;1s)</div>
+                    <div id="s3-silences-count" style="font-size: 22px; font-weight: 800; color: #a78bfa;">0</div>
+                </div>
+                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px; padding: 10px; text-align: center;">
+                    <div style="font-size: 11px; color: #94a3b8;">TIME SAVED</div>
+                    <div id="s3-saved-sec" style="font-size: 22px; font-weight: 800; color: #34d399;">0s</div>
+                </div>
+            </div>
+
+            <label style="display: flex; align-items: center; gap: 10px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; cursor: pointer; font-size: 13px; color: #e2e8f0;">
+                <input type="checkbox" id="s3-approve-fillers" checked style="width: 16px; height: 16px; accent-color: #10b981;">
+                <span><strong>Auto-Trim Fillers &amp; Silences (&gt;1s)</strong> with smooth word-boundary transitions (no jump-cut words)</span>
+            </label>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: nowrap;">
+                <div style="display: flex; gap: 6px;">
+                    <button id="s3-tab-retakes" class="btn btn-secondary" style="padding: 5px 12px; font-size: 12px; font-weight: 700; border-color: #f59e0b; background: rgba(245, 158, 11, 0.18); color: #fbbf24;" onclick="switchStage3Tab('retakes')">Retakes (<span id="s3-tab-retakes-cnt">0</span>)</button>
+                    <button id="s3-tab-fillers" class="btn btn-secondary" style="padding: 5px 12px; font-size: 12px; font-weight: 700;" onclick="switchStage3Tab('fillers')">Fillers (<span id="s3-tab-fillers-cnt">0</span>)</button>
+                    <button id="s3-tab-silences" class="btn btn-secondary" style="padding: 5px 12px; font-size: 12px; font-weight: 700;" onclick="switchStage3Tab('silences')">Silences &gt;1s (<span id="s3-tab-silences-cnt">0</span>)</button>
+                </div>
+                <div style="display: flex; gap: 8px; flex-shrink: 0;">
+                    <button class="btn btn-secondary" style="padding: 5px 11px; font-size: 11.5px; white-space: nowrap; border-color: rgba(16, 185, 129, 0.55); color: #6ee7b7;" onclick="exportStage3Excel()">📥 Export to Excel (.xlsx)</button>
+                    <button class="btn btn-secondary" style="padding: 5px 11px; font-size: 11.5px; white-space: nowrap;" onclick="toggleAllStage3Retakes(true)">Approve All</button>
+                    <button class="btn btn-secondary" style="padding: 5px 11px; font-size: 11.5px; white-space: nowrap;" onclick="toggleAllStage3Retakes(false)">Keep All Raw</button>
+                </div>
+            </div>
+
+            <div id="s3-retakes-list" style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; padding-right: 6px;">
+            </div>
+            <div id="s3-fillers-list" style="flex: 1; min-height: 0; overflow-y: auto; display: none; flex-direction: column; gap: 8px; margin-bottom: 14px; padding-right: 6px;">
+            </div>
+            <div id="s3-silences-list" style="flex: 1; min-height: 0; overflow-y: auto; display: none; flex-direction: column; gap: 8px; margin-bottom: 14px; padding-right: 6px;">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                <button class="btn btn-success" id="btn-s3-approve" style="padding: 10px 22px; font-size: 14px; font-weight: 700; background: #10b981; border-color: #10b981;" onclick="submitStage3Decision()">
+                    ✅ Approve &amp; Continue (Stages 4–12)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stage 8B Animated Location Lower-Thirds Approval Modal -->
+    <div class="completion-modal-backdrop" id="lower-thirds-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 760px; text-align: left;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, transparent 70%);"></div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #d97706); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px;">📍</div>
+                    <div>
+                        <h2 class="completion-title" style="margin: 0; font-size: 18px;">LOCATION LOWER-THIRDS REVIEW</h2>
+                        <p style="margin: 2px 0 0 0; font-size: 12.5px; color: #94a3b8;">Edit any misheard place names (e.g. Forbesganj, Siliguri) or add custom animated lower thirds before continuing.</p>
+                    </div>
+                </div>
+                <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px; white-space: nowrap;" onclick="addCustomLowerThirdRow()">+ Add Location</button>
+            </div>
+
+            <div id="lt-items-list" style="max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 14px 0 18px 0; padding-right: 4px;">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                <button class="btn btn-success" id="btn-lt-approve" style="padding: 10px 22px; font-size: 14px; font-weight: 700; background: #10b981; border-color: #10b981;" onclick="submitLowerThirdsDecision()">
+                    ✅ Approve Lower Thirds &amp; Continue
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stage 11 Export Decision Gate Modal (Premiere Pro XML+SRT vs Stage 12 Master Render) -->
+    <div class="completion-modal-backdrop" id="stage11-decision-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 720px;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, transparent 70%);"></div>
+            <button class="completion-close-icon" onclick="closeStage11DecisionModal()"><i data-feather="x"></i></button>
+            <div class="completion-badge-container">
+                <div class="completion-badge-icon" style="background: linear-gradient(135deg, #6366f1, #8b5cf6); box-shadow: 0 0 25px rgba(99, 102, 241, 0.5);">
+                    <i data-feather="layers"></i>
+                </div>
+                <div class="completion-badge-pulse" style="border-color: #8b5cf6;"></div>
+            </div>
+            
+            <h2 class="completion-title" style="margin-top: 15px;">🎬 STAGE 11 COMPLETE: EXPORT DECISION</h2>
+            <p class="completion-subtitle" style="max-width: 600px; margin: 0 auto 24px auto;">
+                AI Director Storyline & Sequence Orchestration is done! Choose how you would like to finalize your project:
+            </p>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 24px;">
+                <!-- OPTION 1: Generate XML & SRT -->
+                <div class="stage11-choice-card" onclick="submitStage11Decision('xml_srt')" style="background: rgba(30, 41, 59, 0.75); border: 2px solid rgba(99, 102, 241, 0.45); border-radius: 12px; padding: 22px; text-align: left; cursor: pointer; transition: all 0.2s ease; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+                            <div style="width: 38px; height: 38px; border-radius: 8px; background: rgba(99, 102, 241, 0.2); display: flex; align-items: center; justify-content: center; color: #818cf8; flex-shrink: 0;">
+                                <i data-feather="file-text"></i>
+                            </div>
+                            <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #f8fafc;">Option 1: Premiere Pro XML + SRT</h3>
+                        </div>
+                        <p style="font-size: 12.5px; color: #94a3b8; line-height: 1.5; margin-bottom: 12px;">
+                            Generate an FCP-XML (<code style="color:#a5b4fc; background: rgba(99,102,241,0.15); padding: 2px 5px; border-radius: 4px;">.xml</code>) timeline project and synchronized subtitle file (<code style="color:#a5b4fc; background: rgba(99,102,241,0.15); padding: 2px 5px; border-radius: 4px;">.srt</code>) containing all cuts, audio tracks (A1 Voice, A2 Music), and depth titles on V3 for fine-tuning inside Adobe Premiere Pro. Exits pipeline cleanly.
+                        </p>
+                        <label onclick="event.stopPropagation();" style="display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #cbd5e1; margin-bottom: 8px; cursor: pointer; background: rgba(15, 23, 42, 0.55); padding: 7px 10px; border-radius: 7px; border: 1px solid rgba(99, 102, 241, 0.25);">
+                            <input type="checkbox" id="s11-render-caption-mov" checked style="width: 14px; height: 14px; accent-color: #6366f1;">
+                            <span>Include Caption <strong>.MOV</strong> Overlay (Track V3) <span style="color:#94a3b8;">(uncheck for ultra-fast .SRT-only export)</span></span>
+                        </label>
+                        <label onclick="event.stopPropagation();" style="display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #cbd5e1; margin-bottom: 14px; cursor: pointer; background: rgba(16, 185, 129, 0.12); padding: 7px 10px; border-radius: 7px; border: 1px solid rgba(16, 185, 129, 0.35);">
+                            <input type="checkbox" id="s11-include-30s-intro" checked style="width: 14px; height: 14px; accent-color: #10b981;">
+                            <span>Prepend <strong>30s Journey Highlight</strong> Cold Open (0:00–0:30: 0.4–1.8s cuts, 300% walks &amp; 6 collages)</span>
+                        </label>
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%; justify-content: center; background: #6366f1; border-color: #6366f1;" onclick="event.stopPropagation(); submitStage11Decision('xml_srt')">
+                        <i data-feather="file-text"></i> Generate XML + SRT & Exit
+                    </button>
+                </div>
+
+                <!-- OPTION 2: Proceed to Stage 12 Render -->
+                <div class="stage11-choice-card render-card" onclick="submitStage11Decision('render')" style="background: rgba(30, 41, 59, 0.75); border: 2px solid rgba(16, 185, 129, 0.45); border-radius: 12px; padding: 22px; text-align: left; cursor: pointer; transition: all 0.2s ease; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+                            <div style="width: 38px; height: 38px; border-radius: 8px; background: rgba(16, 185, 129, 0.2); display: flex; align-items: center; justify-content: center; color: #34d399; flex-shrink: 0;">
+                                <i data-feather="film"></i>
+                            </div>
+                            <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #f8fafc;">Option 2: Stage 12 Master Render</h3>
+                        </div>
+                        <p style="font-size: 12.5px; color: #94a3b8; line-height: 1.5; margin-bottom: 18px;">
+                            Move directly to Stage 12 to encode and render the complete full-length master 1080p MP4 movie with all transitions, depth neon titles, color grades, and auto-ducked soundtrack burned in.
+                        </p>
+                    </div>
+                    <button class="btn btn-success" style="width: 100%; justify-content: center; background: #10b981; border-color: #10b981;" onclick="event.stopPropagation(); submitStage11Decision('render')">
+                        <i data-feather="video"></i> Proceed to Stage 12 Render
+                    </button>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 14px; text-align: center;">
+                <button class="btn btn-secondary" id="btn-s11-30s-only" onclick="generateStandalone30sHighlight()" style="width: 100%; justify-content: center; border-color: rgba(245, 158, 11, 0.5); color: #fbbf24;">
+                    ⚡ Render Standalone 30s Journey Highlight Only (MP4 + Premiere XML)
+                </button>
+                <div id="s11-30s-result" style="font-size: 12px; color: #94a3b8; margin-top: 6px;"></div>
+            </div>
+
+            <div style="font-size: 12px; color: #64748b; text-align: center;">
+                <i data-feather="info" style="width: 13px; height: 13px; vertical-align: middle;"></i>
+                You can import the generated XML into Adobe Premiere Pro via <em>File &gt; Import</em>.
+            </div>
+        </div>
+    </div>
+
+    <!-- Stage 11 XML Exporting Live Progress Modal with Prominent Progress Bar & Timer -->
+    <div class="completion-modal-backdrop" id="stage11-xml-exporting-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 620px; text-align: center;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(99, 102, 241, 0.3) 0%, transparent 70%);"></div>
+            <div class="completion-badge-container">
+                <div class="completion-badge-icon" style="background: linear-gradient(135deg, #6366f1, #3b82f6); box-shadow: 0 0 30px rgba(99, 102, 241, 0.6);">
+                    <i data-feather="cpu" style="animation: pulse 1.5s infinite;"></i>
+                </div>
+                <div class="completion-badge-pulse" style="border-color: #6366f1;"></div>
+            </div>
+
+            <h2 class="completion-title" style="margin-top: 15px; font-size: 21px; letter-spacing: 0.5px;">⚡ GENERATING PREMIERE PRO EXPORT</h2>
+            <p class="completion-subtitle" id="stage11-export-status-text" style="max-width: 520px; margin: 0 auto 18px auto; font-size: 13.5px; color: #cbd5e1; line-height: 1.5;">
+                Packaging broadcast timeline, upright collages, and 32-bit transparent captions...
+            </p>
+
+            <!-- Prominent Live Timer and Remaining Countdown -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px;">
+                <div style="background: rgba(15, 23, 42, 0.85); border: 1.5px solid rgba(99, 102, 241, 0.35); border-radius: 12px; padding: 12px 18px; text-align: center; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.8px; margin-bottom: 4px;">⏱️ Elapsed Time</div>
+                    <div id="stage11-export-timer" style="font-size: 24px; font-weight: 800; color: #38bdf8; font-family: 'JetBrains Mono', monospace; text-shadow: 0 0 12px rgba(56, 189, 248, 0.5);">00:00</div>
+                </div>
+                <div style="background: rgba(15, 23, 42, 0.85); border: 1.5px solid rgba(139, 92, 246, 0.35); border-radius: 12px; padding: 12px 18px; text-align: center; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.8px; margin-bottom: 4px;">⏳ Estimated Remaining</div>
+                    <div id="stage11-export-eta" style="font-size: 24px; font-weight: 800; color: #a78bfa; font-family: 'JetBrains Mono', monospace; text-shadow: 0 0 12px rgba(167, 139, 250, 0.5);">~25s</div>
+                </div>
+            </div>
+
+            <!-- Prominent Glowing Progress Bar -->
+            <div style="width: 100%; margin-bottom: 12px; background: rgba(15, 23, 42, 0.8); border: 1.5px solid rgba(99, 102, 241, 0.4); border-radius: 14px; padding: 14px; box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.5);">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px; color: #cbd5e1; font-weight: 600;">
+                    <span id="stage11-export-step-label">Step 1 of 5: Ingesting & Normalizing Media</span>
+                    <span id="stage11-export-pct-label" style="color: #38bdf8; font-weight: 800; font-size: 14px; font-family: monospace;">20%</span>
+                </div>
+                <div style="height: 16px; background: rgba(3, 7, 18, 0.85); border-radius: 8px; overflow: hidden; position: relative;">
+                    <div id="stage11-export-progress-bar" style="height: 100%; width: 20%; background: linear-gradient(90deg, #6366f1, #3b82f6, #06b6d4, #10b981); border-radius: 8px; transition: width 0.4s ease; box-shadow: 0 0 20px rgba(56, 189, 248, 0.8);"></div>
+                </div>
+                <div id="stage11-export-clip-pill" style="display: none; margin-top: 10px; padding: 6px 12px; border-radius: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; font-size: 12.5px; font-weight: 700; font-family: 'JetBrains Mono', monospace; text-align: center;">
+                    🎞️ 0 / 0 completed
+                </div>
+            </div>
+
+            <!-- Live Step-by-Step Task Checklist -->
+            <div id="stage11-export-checklist" style="text-align: left; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 14px 18px; margin-top: 16px; font-size: 12.5px; color: #94a3b8; display: flex; flex-direction: column; gap: 8px;">
+                <div id="stage11-step-1" style="display: flex; align-items: center; gap: 9px; color: #38bdf8; font-weight: 600;"><i data-feather="loader" style="width: 14px; height: 14px; animation: spin 1s linear infinite;"></i> 1. Photos & Video Ingest (100% Uncut Durations & Upright EXIF)</div>
+                <div id="stage11-step-2" style="display: flex; align-items: center; gap: 9px; color: #64748b;"><i data-feather="circle" style="width: 14px; height: 14px;"></i> 2. 20-Style 1080p Collages & Vertical Ambient Wings (Option A Single Master V1)</div>
+                <div id="stage11-step-3" style="display: flex; align-items: center; gap: 9px; color: #64748b;"><i data-feather="circle" style="width: 14px; height: 14px;"></i> 3. 32-Bit Transparent Hormozi Kinetic Captions Overlay (V3)</div>
+                <div id="stage11-step-4" style="display: flex; align-items: center; gap: 9px; color: #64748b;"><i data-feather="circle" style="width: 14px; height: 14px;"></i> 4. 9-Movement Soundtrack Bed & Dynamic Auto-Ducking Envelopes (A2)</div>
+                <div id="stage11-step-5" style="display: flex; align-items: center; gap: 9px; color: #64748b;"><i data-feather="circle" style="width: 14px; height: 14px;"></i> 5. Final Assembly: PREMIERE_PRO_PROJECT.xml & CAPTIONS.srt</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Premiere Pro Project (.xml & .srt) Ready Modal -->
+    <div class="completion-modal-backdrop" id="stage11-xml-ready-modal" style="display: none; z-index: 99999;">
+        <div class="completion-modal-card" style="max-width: 620px;">
+            <div class="completion-celebrate-glow" style="background: radial-gradient(circle, rgba(16, 185, 129, 0.25) 0%, transparent 70%);"></div>
+            <button class="completion-close-icon" onclick="closeStage11XmlReadyModal()"><i data-feather="x"></i></button>
+            <div class="completion-badge-container">
+                <div class="completion-badge-icon" style="background: linear-gradient(135deg, #10b981, #06b6d4); box-shadow: 0 0 25px rgba(16, 185, 129, 0.5);">
+                    <i data-feather="check"></i>
+                </div>
+                <div class="completion-badge-pulse" style="border-color: #10b981;"></div>
+            </div>
+
+            <h2 class="completion-title" style="margin-top: 15px;">📄 PREMIERE PRO PROJECT READY!</h2>
+            <p class="completion-subtitle" style="max-width: 520px; margin: 0 auto 20px auto;">
+                Your Adobe Premiere Pro XML sequence and synchronized Subtitles have been generated and saved to <code style="color:#34d399;">final_export/</code>.
+            </p>
+
+            <div class="completion-stats-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 20px;">
+                <div class="comp-stat-card">
+                    <span class="comp-stat-label"><i data-feather="file-text"></i> Sequence Timeline</span>
+                    <span class="comp-stat-val" id="stage11-xml-filename" style="font-size: 13px; word-break: break-all;">PREMIERE_PRO_PROJECT.xml</span>
+                </div>
+                <div class="comp-stat-card">
+                    <span class="comp-stat-label"><i data-feather="message-square"></i> Subtitles File</span>
+                    <span class="comp-stat-val" id="stage11-srt-filename" style="font-size: 13px; word-break: break-all;">CAPTIONS.srt</span>
+                </div>
+            </div>
+
+            <div class="completion-actions-container" style="flex-direction: column; gap: 10px;">
+                <div style="display: flex; gap: 10px; width: 100%;">
+                    <a id="stage11-xml-download-btn" href="/media_final/PREMIERE_PRO_PROJECT.xml" download="PREMIERE_PRO_PROJECT.xml" class="btn btn-primary" style="flex: 1; justify-content: center; background: #6366f1; border-color: #6366f1;">
+                        <i data-feather="download"></i> Download .XML Project
+                    </a>
+                    <a id="stage11-srt-download-btn" href="/media_final/CAPTIONS.srt" download="CAPTIONS.srt" class="btn btn-secondary" style="flex: 1; justify-content: center;">
+                        <i data-feather="download"></i> Download .SRT Subtitles
+                    </a>
+                </div>
+                <button class="btn btn-outline" style="width: 100%; justify-content: center;" onclick="openExportFolderFromPopup()">
+                    <i data-feather="folder"></i> Open Export Folder
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Master Export Completed Modal Pop-up (Prominent Notification & Action Hub) -->
+    <div class="completion-modal-backdrop" id="completion-modal" style="display: none;">
+        <div class="completion-modal-card">
+            <div class="completion-celebrate-glow"></div>
+            <button id="btn-close-completion-modal" class="completion-close-icon" onclick="closeCompletionModal()"><i data-feather="x"></i></button>
+            <div class="completion-badge-container">
+                <div class="completion-badge-icon">
+                    <i data-feather="check-circle"></i>
+                </div>
+                <div class="completion-badge-pulse"></div>
+            </div>
+            
+            <h2 class="completion-title">🎬 MASTER MOVIE ASSEMBLED!</h2>
+            <p class="completion-subtitle">All clips have been successfully edited & rendered with 100% continuous speech protection, CFR 30.0 fps lock, and upright orientation.</p>
+
+            <div class="completion-stats-grid">
+                <div class="comp-stat-card">
+                    <span class="comp-stat-label"><i data-feather="clock"></i> Duration</span>
+                    <span class="comp-stat-val" id="comp-stat-duration">14m 02s</span>
+                </div>
+                <div class="comp-stat-card">
+                    <span class="comp-stat-label"><i data-feather="monitor"></i> Video Standard</span>
+                    <span class="comp-stat-val">1080p @ 30.0 fps CFR</span>
+                </div>
+                <div class="comp-stat-card">
+                    <span class="comp-stat-label"><i data-feather="volume-2"></i> Audio Quality</span>
+                    <span class="comp-stat-val">48kHz Stereo AAC</span>
+                </div>
+                <div class="comp-stat-card">
+                    <span class="comp-stat-label"><i data-feather="hard-drive"></i> Master Size</span>
+                    <span class="comp-stat-val" id="comp-stat-size">~1.33 GB</span>
+                </div>
+            </div>
+
+            <div class="completion-features-summary">
+                <div class="comp-feature-pill"><i data-feather="check"></i> Zero Mid-Speech Cuts</div>
+                <div class="comp-feature-pill"><i data-feather="check"></i> 0% Sideways Clips</div>
+                <div class="comp-feature-pill"><i data-feather="check"></i> Multi-Photo Grid Collages</div>
+                <div class="comp-feature-pill"><i data-feather="check"></i> FastStart Web Streamable</div>
+            </div>
+
+            <div class="completion-actions-container">
+                <button class="btn btn-primary comp-btn-play" onclick="playMasterFromPopup()">
+                    <i data-feather="play"></i> Play Master Movie in Studio
+                </button>
+                <a id="comp-download-link" href="/media_final/MASTER_FULL_FEATURE_MOVIE.mp4" download="MASTER_FULL_FEATURE_MOVIE.mp4" class="btn btn-secondary comp-btn-download">
+                    <i data-feather="download"></i> Download Master MP4
+                </a>
+                <button class="btn btn-outline" onclick="openExportFolderFromPopup()">
+                    <i data-feather="folder"></i> Open Export Folder
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js?v=4.13.0"></script>
+    <script src="/static/premiere.js?v=3.3.0"></script>
+    <script src="/static/director.js?v=3.3.0"></script>
+    <script>
+        feather.replace();
+    </script>
+</body>
+</html>
