@@ -569,12 +569,14 @@ def pre_render_xml_vertical_ambient(
                 f"[fg]scale={fg_w}:{tgt_h}:force_original_aspect_ratio=decrease[fg_scaled];"
                 f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,format=yuv420p[vout]"
             )
+        from backend.pipeline.voice_leveler import get_speaker_loudness_target
+        _, target_lufs, _ = get_speaker_loudness_target(str(src_p))
         cmd = [
             FFMPEG_PATH, "-y",
             "-i", str(src_p),
             "-filter_complex", vf,
             "-map", "[vout]", "-map", "0:a:0?",
-            "-af", "highpass=f=85:poles=2,dynaudnorm=f=150:g=15:p=0.90:m=12.0:r=0.5,loudnorm=I=-14:TP=-1.5:LRA=7",
+            "-af", f"highpass=f=85:poles=2,dynaudnorm=f=150:g=15:p=0.90:m=12.0:r=0.5,loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=7",
             "-r", "30", "-fps_mode", "cfr",
             "-c:v", "libx264", "-preset", "superfast", "-crf", "19",
             "-pix_fmt", "yuv420p", "-video_track_timescale", "30000",
@@ -1270,6 +1272,10 @@ def export_premiere_fcp_xml(
         # Roadside/ambient noise reduction preset: Premiere Reduce Noise 5.0, Rumble 3.0
         denoise_pct = float(c.get("noise_suppression", 80))
         has_a1_link = (not is_photo and not bool(c.get("is_collage", False)) and not bool(c.get("v1_only", False)))
+        if has_a1_link and not is_muted and c.get("volume") is None:
+            from backend.pipeline.voice_leveler import get_speaker_loudness_target
+            _, _, spk_vol = get_speaker_loudness_target(str(c.get("original_path") or p_obj))
+            vol_pct = round(spk_vol * 100.0, 1)
         if has_a1_link:
             a1_counter += 1
             a1_idx = a1_counter

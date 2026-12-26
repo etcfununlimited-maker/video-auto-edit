@@ -632,12 +632,14 @@ def build_multi_clip_movie_pipeline(
                 nr_val = int(12 + (denoise_pct / 100.0) * 20)
                 nf_val = int(-35 - (denoise_pct / 100.0) * 15)
                 hp_f = int(85 + (denoise_pct / 100.0) * 15)
-                # Balanced dual-voice broadcast chain: preserves male chest warmth while leveling male & female energy to -14 LUFS
+                # Balanced dual-voice broadcast chain: Anirban (male) +30% (+2.3dB, -11.7 LUFS) over Aditi (-14.0 LUFS)
+                from backend.pipeline.voice_leveler import get_speaker_loudness_target
+                _, target_lufs, _ = get_speaker_loudness_target(raw_orig_path)
                 dsp_audio = (
                     f"highpass=f={hp_f}:poles=2,lowpass=f=12000:poles=2,afftdn=nr={nr_val}:nf={nf_val}:tn=1,"
                     f"equalizer=f=220:t=q:w=1.4:g=-1.5,equalizer=f=2800:t=q:w=1.3:g=2.5,"
                     f"dynaudnorm=f=150:g=15:p=0.90:m=12.0:r=0.5,"
-                    f"loudnorm=I=-14:TP=-1.5:LRA=7,"
+                    f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=7,"
                 )
             else:
                 dsp_audio = ""
@@ -739,6 +741,32 @@ def build_multi_clip_movie_pipeline(
 
     if not concat_lines:
         raise RuntimeError("No segments could be assembled for the full movie")
+
+    # Permanent Rule: Always prepend the 30s Journey Highlight / B-Roll montage at the beginning of the timeline
+    try:
+        from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
+        intro_mp4 = FINAL_EXPORT_DIR / "JOURNEY_HIGHLIGHT_30S.mp4"
+        if len(raw_clips) > 1:
+            build_journey_highlight_30s(raw_clips=raw_clips, output_path=str(intro_mp4), aspect_ratio=aspect_ratio)
+        if intro_mp4.exists() and intro_mp4.stat().st_size > 50000:
+            norm_intro = UPLOADS_DIR / "full_movie_seg_000_intro_30s.mp4"
+            cmd_intro = [
+                FFMPEG_PATH, "-y", "-threads", "0",
+                "-i", str(intro_mp4),
+                "-vf", f"fps=30,scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+                "-af", "aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo",
+                "-r", "30", "-fps_mode", "cfr",
+                "-c:v", "libx264", "-preset", "faster", "-crf", "18",
+                "-pix_fmt", "yuv420p", "-video_track_timescale", "30000",
+                "-g", "30", "-keyint_min", "30",
+                "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+                str(norm_intro)
+            ]
+            subprocess.run(cmd_intro, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+            concat_lines.insert(0, f"file '{str(norm_intro).replace(chr(92), '/')}'")
+            print(f"[Stage 12] Prepended 30s Journey Highlight montage at start of timeline: {norm_intro.name}")
+    except Exception as ex_intro:
+        print(f"[Stage 12] 30s intro prepend notice: {ex_intro}")
 
     concat_txt_path = UPLOADS_DIR / "full_movie_concat_list.txt"
     with open(concat_txt_path, "w", encoding="utf-8") as f:
