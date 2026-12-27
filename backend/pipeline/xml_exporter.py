@@ -1993,6 +1993,39 @@ def slice_continuous_tracks_to_v1_boundaries(seq: ET.Element) -> None:
         for ci in new_items:
             tr.append(ci)
 
+    # Link every V1 clip with its matching V2, V3, A1, and A2 slices by (start, end)
+    # so clicking, trimming, cutting, or deleting V1 in Premiere Pro cuts all 5 tracks together!
+    v1_list = list(vtracks[0].findall("clipitem"))
+    v2_map = {(int(c.findtext("start") or 0), int(c.findtext("end") or 0)): (idx + 1, c) for idx, c in enumerate(vtracks[1].findall("clipitem"))} if len(vtracks) >= 2 else {}
+    v3_map = {(int(c.findtext("start") or 0), int(c.findtext("end") or 0)): (idx + 1, c) for idx, c in enumerate(vtracks[2].findall("clipitem"))} if len(vtracks) >= 3 else {}
+    a1_map = {(int(c.findtext("start") or 0), int(c.findtext("end") or 0)): (idx + 1, c) for idx, c in enumerate(atracks[0].findall("clipitem"))} if len(atracks) >= 1 else {}
+    a2_map = {(int(c.findtext("start") or 0), int(c.findtext("end") or 0)): (idx + 1, c) for idx, c in enumerate(atracks[1].findall("clipitem"))} if len(atracks) >= 2 else {}
+
+    for v1_idx, v1_ci in enumerate(v1_list, 1):
+        key = (int(v1_ci.findtext("start") or 0), int(v1_ci.findtext("end") or 0))
+        members = [("video", 1, v1_idx, v1_ci)]
+        if key in v2_map:
+            members.append(("video", 2, v2_map[key][0], v2_map[key][1]))
+        if key in v3_map:
+            members.append(("video", 3, v3_map[key][0], v3_map[key][1]))
+        if key in a1_map:
+            members.append(("audio", 1, a1_map[key][0], a1_map[key][1]))
+        if key in a2_map:
+            members.append(("audio", 2, a2_map[key][0], a2_map[key][1]))
+        if len(members) <= 1:
+            continue
+        for _, _, _, target_ci in members:
+            for old_lk in list(target_ci.findall("link")):
+                target_ci.remove(old_lk)
+            for mtype, tidx, cidx, m_ci in members:
+                lk = ET.SubElement(target_ci, "link")
+                ET.SubElement(lk, "linkclipref").text = m_ci.get("id", "")
+                ET.SubElement(lk, "mediatype").text = mtype
+                ET.SubElement(lk, "trackindex").text = str(tidx)
+                ET.SubElement(lk, "clipindex").text = str(cidx)
+                if mtype == "audio":
+                    ET.SubElement(lk, "groupindex").text = "1"
+
 
         for w_val, v_val in kfs:
             kf = ET.SubElement(param, "keyframe")
