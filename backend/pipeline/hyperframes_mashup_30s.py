@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -82,7 +83,7 @@ def _collect_current_vlog_media(media_files: Optional[list[str]] = None) -> tupl
 
 
 def _find_best_window(video_path: Path, win_dur: float) -> tuple[float, float, float]:
-    """Return (best_start, total_dur, visual_score) for a video clip."""
+    """Return (best_start, total_dur, visual_score) using fast sparse sampling."""
     cap = cv2.VideoCapture(str(video_path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
@@ -94,15 +95,17 @@ def _find_best_window(video_path: Path, win_dur: float) -> tuple[float, float, f
         cap.release()
         return 0.0, total_dur, 50.0
 
-    step = 0.5
-    scores: list[tuple[float, float]] = []
-    t = 0.0
+    # Sample ~8 evenly-spaced timestamps (instead of every 0.5s) for ~50x faster scoring
+    usable = max(0.2, total_dur - win_dur)
+    n_samples = min(8, max(3, int(usable / 1.5) + 1))
+    sample_times = [round(i * usable / max(1, n_samples - 1), 2) for i in range(n_samples)]
+    best_t, best_score = 0.0, -1.0
     prev_gray = None
-    while t <= total_dur - 0.1:
+    for t in sample_times:
         cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
         ok, frame = cap.read()
         if not ok:
-            break
+            continue
         small = cv2.resize(frame, (320, 180))
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
@@ -111,21 +114,11 @@ def _find_best_window(video_path: Path, win_dur: float) -> tuple[float, float, f
         motion = 0.0 if prev_gray is None else float(np.abs(gray.astype(np.float32) - prev_gray.astype(np.float32)).mean())
         prev_gray = gray
         score = sharp * 0.4 + sat * 1.2 + motion * 2.5
-        scores.append((t, score))
-        t += step
+        if score > best_score:
+            best_score = score
+            best_t = t
     cap.release()
-
-    if not scores:
-        return 0.0, total_dur, 10.0
-    win_steps = max(1, int(round(win_dur / step)))
-    best_t, best_sum = 0.0, -1.0
-    for i in range(0, max(1, len(scores) - win_steps + 1)):
-        s = sum(x[1] for x in scores[i:i + win_steps])
-        if s > best_sum:
-            best_sum = s
-            best_t = scores[i][0]
-    avg_score = best_sum / max(1, win_steps)
-    return min(best_t, max(0.0, total_dur - win_dur)), total_dur, avg_score
+    return min(best_t, max(0.0, total_dur - win_dur)), total_dur, max(0.0, best_score)
 
 
 def _make_sticker_cutout(src_jpg: Path, dst_png: Path, border_px: int = 12) -> bool:
@@ -467,12 +460,24 @@ def build_hyperframes_mashup_30s(
         if _make_sticker_cutout(assets / "photos" / pf, dst):
             cutout_files.append(dst.name)
 
-    # Score & pick top 8 clips (cycling if < 8 or short clips so each beat never exceeds source duration)
+    # Score & pick top 8 clips in parallel across 8 threads
     scored_vids = []
-    for vp in vid_paths:
-        best_s, tot_d, sc = _find_best_window(vp, 3.75)
-        if tot_d >= 0.8:
-            scored_vids.append((sc, vp, best_s, tot_d))
+    workers = min(8, max(2, os.cpu_count() or 8))
+    total_vids = len(vid_paths)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        fut_map = {ex.submit(_find_best_window, vp, 3.75): vp for vp in vid_paths}
+        done_cnt = 0
+        for fut in as_completed(fut_map):
+            vp = fut_map[fut]
+            done_cnt += 1
+            try:
+                best_s, tot_d, sc = fut.result()
+                if tot_d >= 0.8:
+                    scored_vids.append((sc, vp, best_s, tot_d))
+                if done_cnt % 10 == 0 or done_cnt == total_vids:
+                    print(f"[Stage 11 Mashup] Scored {done_cnt}/{total_vids} clips ({vp.name})", flush=True)
+            except Exception:
+                pass
     scored_vids.sort(key=lambda x: x[0], reverse=True)
     if not scored_vids:
         return {"status": "error", "message": "No usable raw video clips >= 0.8s"}
@@ -555,7 +560,7 @@ def build_hyperframes_mashup_30s(
         ["node", str(HYPERFRAMES_CLI), "render", "-o", str(out_mp4)],
         cwd=str(work_dir),
         check=True,
-        timeout=1800,
+        timeout=3600,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
