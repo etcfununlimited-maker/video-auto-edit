@@ -1067,12 +1067,14 @@ def export_premiere_fcp_xml(
                 if len(v1_clips) >= ensure_min_clips:
                     break
 
-    # Strictly enforce 100% chronological ordering by authentic capture date & time
+    # Strictly enforce 100% chronological ordering for main vlog clips, keeping 30s intro pinned at 0:00
     from backend.pipeline.multi_clip_stitcher import extract_clip_timestamp
-    v1_clips = sorted(
-        v1_clips,
+    intro_v1 = [c for c in v1_clips if c.get("is_intro_30s")]
+    rest_v1 = sorted(
+        [c for c in v1_clips if not c.get("is_intro_30s")],
         key=lambda c: (extract_clip_timestamp(Path(c.get("path", ""))), Path(c.get("path", "")).name.lower())
     )
+    v1_clips = intro_v1 + rest_v1
 
     # Strictly enforce:
     # 1. Every video clip imports at its 100% full, uncut camera duration.

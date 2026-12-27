@@ -1207,11 +1207,12 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                         xml_clip_obj["muted"] = True
                 xml_clips.append(xml_clip_obj)
 
+            eff_aspect_xml = "9:16" if settings.get("aspect_ratio") == "9:16" else "16:9"
             # Optional 30s Premiere-Learned Journey Highlight Cold Open (Stage 11)
             if current_project.get("include_30s_intro", True) and valid_files:
                 try:
                     from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
-                    await update_grid("grid_render", "in_progress", 32, 22, 22, "Assembling 30s Journey Highlight Cold Open (Premiere-learned pacing, 300% walks & collages)...", 22)
+                    await update_grid("grid_render", "in_progress", 32, 22, 22, "Assembling 30s Journey Highlight Cold Open (HyperFrames Pop-Art Mashup)...", 22)
                     loop_intro = asyncio.get_event_loop()
                     intro_res = await loop_intro.run_in_executor(
                         None,
@@ -1220,6 +1221,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                             per_clip_word_counts=current_project.get("per_clip_word_counts") or {},
                             per_clip_keep_segments=current_project.get("per_clip_keep_segments") or {},
                             target_duration=30.0,
+                            aspect_ratio=eff_aspect_xml,
                         )
                     )
                     if intro_res.get("status") == "ok" and intro_res.get("beats"):
@@ -1228,7 +1230,6 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 except Exception as intro_ex:
                     print(f"[Stage 11] 30s Journey Highlight non-fatal notice: {intro_ex}")
 
-            eff_aspect_xml = "9:16" if settings.get("aspect_ratio") == "9:16" else "16:9"
             text_behind_cfg_xml = current_project.get("settings", {}).get("text_behind_person") or {}
             title_text_xml = text_behind_cfg_xml.get("text", "RANN OF KUTCH | BHUJ | SOMNATH VLOG")
             music_track_name_xml = current_project.get("selected_music", "Airport_Lounge.mp3")
@@ -2838,42 +2839,60 @@ async def generate_gopro_teaser_endpoint():
     }
 
 @app.post("/api/pipeline/journey-30s-highlight")
-async def generate_journey_30s_highlight_endpoint():
-    """Renders standalone 30-second Journey Highlight MP4 + Premiere XML using Premiere-learned style."""
+async def generate_journey_30s_highlight_endpoint(payload: Optional[dict] = None):
+    """Renders standalone 30-second Journey Highlight MP4 + Premiere XML strictly from RAW_INPUT_DIR."""
+    from backend.config import SUPPORTED_VIDEO_EXTS, SUPPORTED_IMAGE_EXTS
     from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
     from backend.pipeline.xml_exporter import export_premiere_fcp_xml
-    media_files = current_project.get("valid_files") or [str(p) for p in sorted(RAW_INPUT_DIR.iterdir()) if p.is_file()]
+    req_aspect = (payload or {}).get("aspect_ratio") or (current_project.get("settings") or {}).get("aspect_ratio") or "16:9"
+    eff_aspect = "9:16" if str(req_aspect).strip() == "9:16" else "16:9"
+    allowed_exts = SUPPORTED_VIDEO_EXTS | SUPPORTED_IMAGE_EXTS
+    media_files = [
+        str(p) for p in sorted(RAW_INPUT_DIR.iterdir())
+        if p.is_file() and p.suffix.lower() in allowed_exts
+    ]
+    out_mp4_name = "JOURNEY_HIGHLIGHT_30S_SHORTS.mp4" if eff_aspect == "9:16" else "JOURNEY_HIGHLIGHT_30S.mp4"
+    xml_name = "JOURNEY_HIGHLIGHT_30S_SHORTS.xml" if eff_aspect == "9:16" else "JOURNEY_HIGHLIGHT_30S.xml"
     loop = asyncio.get_event_loop()
-    res = await loop.run_in_executor(
-        None,
-        lambda: build_journey_highlight_30s(
-            media_files=media_files,
-            per_clip_word_counts=current_project.get("per_clip_word_counts") or {},
-            per_clip_keep_segments=current_project.get("per_clip_keep_segments") or {},
-            target_duration=30.0,
+    try:
+        res = await loop.run_in_executor(
+            None,
+            lambda: build_journey_highlight_30s(
+                media_files=media_files,
+                per_clip_word_counts=current_project.get("per_clip_word_counts") or {},
+                per_clip_keep_segments=current_project.get("per_clip_keep_segments") or {},
+                target_duration=30.0,
+                output_path=str(FINAL_EXPORT_DIR / out_mp4_name),
+                aspect_ratio=eff_aspect,
+            )
         )
-    )
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"30s highlight render error: {ex}")
     if res.get("status") != "ok":
         raise HTTPException(status_code=400, detail=res.get("message", "Failed to build 30s highlight"))
-    xml_out = FINAL_EXPORT_DIR / "JOURNEY_HIGHLIGHT_30S.xml"
-    await loop.run_in_executor(
-        None,
-        lambda: export_premiere_fcp_xml(
-            clips=res["beats"],
-            output_xml_path=str(xml_out),
-            sequence_name="Journey_Highlight_30S",
-            fps=30,
-            aspect_ratio="16:9",
-            title_text="30S JOURNEY HIGHLIGHT",
-            music_track_name=res.get("music_track") or current_project.get("selected_music", "Werq.mp3"),
-            video_collage_count=0,
-            render_caption_mov=False,
+    xml_out = FINAL_EXPORT_DIR / xml_name
+    try:
+        await loop.run_in_executor(
+            None,
+            lambda: export_premiere_fcp_xml(
+                clips=res["beats"],
+                output_xml_path=str(xml_out),
+                sequence_name="Journey_Highlight_30S",
+                fps=30,
+                aspect_ratio=eff_aspect,
+                title_text="30S JOURNEY HIGHLIGHT",
+                music_track_name=res.get("music_track") or current_project.get("selected_music", "Werq.mp3"),
+                video_collage_count=0,
+                ensure_min_clips=0,
+                render_caption_mov=False,
+            )
         )
-    )
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"30s highlight XML export error: {ex}")
     return {
         "status": "success",
-        "mp4_url": "/media_final/JOURNEY_HIGHLIGHT_30S.mp4",
-        "xml_url": "/media_final/JOURNEY_HIGHLIGHT_30S.xml",
+        "mp4_url": f"/media_final/{out_mp4_name}",
+        "xml_url": f"/media_final/{xml_name}",
         "total_duration": res["total_duration"],
         "beat_count": res["beat_count"],
     }

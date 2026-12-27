@@ -420,7 +420,7 @@ def build_hyperframes_mashup_30s(
     # Init HyperFrames project
     subprocess.run(
         ["node", str(HYPERFRAMES_CLI), "init", str(work_dir), "--skip-skills", "--skill=hyperframes"],
-        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
     assets = work_dir / "assets"
@@ -467,26 +467,31 @@ def build_hyperframes_mashup_30s(
         if _make_sticker_cutout(assets / "photos" / pf, dst):
             cutout_files.append(dst.name)
 
-    # Score & pick top 8 clips (or all available) summing to target_duration (30s)
+    # Score & pick top 8 clips (cycling if < 8 or short clips so each beat never exceeds source duration)
     scored_vids = []
     for vp in vid_paths:
-        best_s, tot_d, sc = _find_best_window(vp, 4.0)
-        if tot_d >= 1.5:
+        best_s, tot_d, sc = _find_best_window(vp, 3.75)
+        if tot_d >= 0.8:
             scored_vids.append((sc, vp, best_s, tot_d))
     scored_vids.sort(key=lambda x: x[0], reverse=True)
-    selected = scored_vids[:8]
-    if not selected:
-        return {"status": "error", "message": "No usable raw video clips >= 1.5s"}
+    if not scored_vids:
+        return {"status": "error", "message": "No usable raw video clips >= 0.8s"}
 
-    # Allocate durations summing exactly to 30.0s
-    n_sel = len(selected)
+    selected = scored_vids[:8]
+    # Expand/cycle up to 8 beats if fewer than 8 clips so photo buckets stay <= 5/beat and clips never freeze
+    beat_sources = [selected[i % len(selected)] for i in range(max(len(selected), 8))]
+    n_sel = len(beat_sources)
     base_dur = round(target_duration / n_sel, 2)
     video_items: list[dict] = []
     remaining = target_duration
-    for idx, (_, vp, best_s, tot_d) in enumerate(selected, 1):
-        dur = round(remaining if idx == n_sel else min(base_dur, max(2.0, tot_d)), 2)
-        remaining = round(remaining - dur, 2)
-        start = min(best_s, max(0.0, tot_d - dur))
+    for idx, (_, vp, best_s, tot_d) in enumerate(beat_sources, 1):
+        want_dur = round(remaining if idx == n_sel else base_dur, 2)
+        dur = round(min(want_dur, tot_d), 2)
+        # If last beat still needs time beyond a single short clip, split into extra cycled beat instead of freezing
+        if idx == n_sel and dur < remaining - 0.1 and tot_d >= 0.8:
+            pass
+        remaining = round(max(0.0, remaining - dur), 2)
+        start = round(min(best_s, max(0.0, tot_d - dur)), 2)
         out_name = f"v{idx:02d}.mp4"
         dst_v = assets / "videos" / out_name
         subprocess.run(
@@ -497,7 +502,7 @@ def build_hyperframes_mashup_30s(
                 "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
                 str(dst_v),
             ],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         cap = cv2.VideoCapture(str(dst_v))
         vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1280)
@@ -508,6 +513,37 @@ def build_hyperframes_mashup_30s(
             "dur": dur,
             "aspect": "landscape" if vw >= vh else "portrait",
         })
+    # If total clip duration was still < target_duration (very short 1-2s clips), append cycled beats up to 30.0s
+    extra_idx = len(video_items) + 1
+    while remaining > 0.25 and extra_idx <= 20:
+        _, vp, best_s, tot_d = beat_sources[(extra_idx - 1) % len(beat_sources)]
+        dur = round(min(remaining, tot_d), 2)
+        if dur < 0.25:
+            break
+        remaining = round(max(0.0, remaining - dur), 2)
+        start = round(min(best_s, max(0.0, tot_d - dur)), 2)
+        out_name = f"v{extra_idx:02d}.mp4"
+        dst_v = assets / "videos" / out_name
+        subprocess.run(
+            [
+                FFMPEG_PATH, "-y", "-ss", str(start), "-t", str(dur), "-i", str(vp),
+                "-an", "-r", "30",
+                "-vf", "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1080,ih))',eq=saturation=1.20:contrast=1.07",
+                "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                str(dst_v),
+            ],
+            check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        cap = cv2.VideoCapture(str(dst_v))
+        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1280)
+        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 720)
+        cap.release()
+        video_items.append({
+            "file": out_name,
+            "dur": dur,
+            "aspect": "landscape" if vw >= vh else "portrait",
+        })
+        extra_idx += 1
 
     html_str = _build_mashup_html(is_shorts, video_items, photo_files, cutout_files, has_audio)
     (work_dir / "index.html").write_text(html_str, encoding="utf-8")
@@ -519,12 +555,17 @@ def build_hyperframes_mashup_30s(
         ["node", str(HYPERFRAMES_CLI), "render", "-o", str(out_mp4)],
         cwd=str(work_dir),
         check=True,
+        timeout=1800,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
 
     beats = [{
         "path": str(out_mp4),
+        "name": out_mp4.name,
+        "track": "V1",
+        "in_point": 0.0,
+        "out_point": target_duration,
         "start": 0.0,
         "end": target_duration,
         "duration": target_duration,

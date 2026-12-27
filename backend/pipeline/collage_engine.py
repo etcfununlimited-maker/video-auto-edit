@@ -606,36 +606,54 @@ def render_collage_segment(
 
     elif style_id == 21:
         # Style 21: Pop-Art Cutout + Polaroid Burst (foreground rembg sticker over vibrant Polaroids)
+        if not photo_paths:
+            raise ValueError("No photos provided for Style 21 collage")
         tmp_img = UPLOADS_DIR / f".tmp_popart_collage_{Path(output_path).stem}.png"
         _render_polaroid_canvas(photo_paths, str(tmp_img), width=W, height=H, style_variant="quad" if n >= 4 else "trio")
         try:
             import cv2, numpy as np
             from PIL import ImageOps
             from rembg import remove as _rembg_remove
-            base_im = Image.open(tmp_img).convert("RGBA")
-            hero_im = ImageOps.exif_transpose(Image.open(photo_paths[0])).convert("RGBA")
-            hero_im.thumbnail((720, 720), Image.Resampling.LANCZOS)
-            cut_im = _rembg_remove(hero_im)
-            arr = np.array(cut_im)
-            alpha = arr[:, :, 3]
-            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))
-            dilated = cv2.dilate(alpha, kernel, iterations=1)
-            ys, xs = np.where(dilated > 15)
-            if len(ys) > 0:
-                y1, y2 = max(0, int(ys.min()) - 4), min(arr.shape[0], int(ys.max()) + 4)
-                x1, x2 = max(0, int(xs.min()) - 4), min(arr.shape[1], int(xs.max()) + 4)
-                sticker = np.zeros((y2 - y1, x2 - x1, 4), dtype=np.uint8)
-                d_sub, a_sub, rgb_sub = dilated[y1:y2, x1:x2], alpha[y1:y2, x1:x2], arr[y1:y2, x1:x2, :3]
-                wm = d_sub > 20
-                sticker[wm] = [255, 255, 255, 255]
-                sticker[wm, 3] = d_sub[wm]
-                fg_a = (a_sub.astype(np.float32) / 255.0)[:, :, None]
-                sticker[:, :, :3] = (rgb_sub * fg_a + sticker[:, :, :3] * (1.0 - fg_a)).astype(np.uint8)
-                sticker[:, :, 3] = np.maximum(sticker[:, :, 3], a_sub)
-                st_pil = Image.fromarray(sticker, "RGBA")
-                st_pil.thumbnail((int(W * 0.34), int(H * 0.62)), Image.Resampling.LANCZOS)
-                base_im.alpha_composite(st_pil, (W - st_pil.width - 36, H - st_pil.height))
-                base_im.convert("RGB").save(tmp_img)
+            # Only apply foreground cutout when YuNet detects a person/face (avoids random building/signage cutouts)
+            hero_path = None
+            for cand_p in photo_paths:
+                with Image.open(cand_p) as chk_im:
+                    chk_up = ImageOps.exif_transpose(chk_im).convert("RGB")
+                    chk_up.thumbnail((640, 640), Image.Resampling.LANCZOS)
+                    chk_bgr = cv2.cvtColor(np.array(chk_up), cv2.COLOR_RGB2BGR)
+                det = _get_yunet_detector(chk_bgr.shape[1], chk_bgr.shape[0])
+                if det is not None:
+                    _, faces = det.detect(chk_bgr)
+                    if faces is not None and len(faces) > 0:
+                        hero_path = cand_p
+                        break
+            if hero_path is not None:
+                with Image.open(tmp_img) as base_src:
+                    base_im = base_src.convert("RGBA")
+                with Image.open(hero_path) as hero_src:
+                    hero_im = ImageOps.exif_transpose(hero_src).convert("RGBA")
+                hero_im.thumbnail((720, 720), Image.Resampling.LANCZOS)
+                cut_im = _rembg_remove(hero_im)
+                arr = np.array(cut_im)
+                alpha = arr[:, :, 3]
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))
+                dilated = cv2.dilate(alpha, kernel, iterations=1)
+                ys, xs = np.where(dilated > 15)
+                if len(ys) > 0:
+                    y1, y2 = max(0, int(ys.min()) - 4), min(arr.shape[0], int(ys.max()) + 4)
+                    x1, x2 = max(0, int(xs.min()) - 4), min(arr.shape[1], int(xs.max()) + 4)
+                    sticker = np.zeros((y2 - y1, x2 - x1, 4), dtype=np.uint8)
+                    d_sub, a_sub, rgb_sub = dilated[y1:y2, x1:x2], alpha[y1:y2, x1:x2], arr[y1:y2, x1:x2, :3]
+                    wm = d_sub > 20
+                    sticker[wm] = [255, 255, 255, 255]
+                    sticker[wm, 3] = d_sub[wm]
+                    fg_a = (a_sub.astype(np.float32) / 255.0)[:, :, None]
+                    sticker[:, :, :3] = (rgb_sub * fg_a + sticker[:, :, :3] * (1.0 - fg_a)).astype(np.uint8)
+                    sticker[:, :, 3] = np.maximum(sticker[:, :, 3], a_sub)
+                    st_pil = Image.fromarray(sticker, "RGBA")
+                    st_pil.thumbnail((int(W * 0.34), int(H * 0.62)), Image.Resampling.LANCZOS)
+                    base_im.alpha_composite(st_pil, (W - st_pil.width - 36, H - st_pil.height))
+                    base_im.convert("RGB").save(tmp_img)
         except Exception as e_pop:
             print(f"Style 21 cutout notice (using Polaroid base): {e_pop}")
         inputs = ["-loop", "1", "-t", f"{duration:.2f}", "-i", str(tmp_img)]

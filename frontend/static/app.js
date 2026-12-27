@@ -3339,7 +3339,7 @@ function showStage11DecisionModal(data) {
     const modal = document.getElementById("stage11-decision-modal");
     if (modal) {
         modal.style.display = "flex";
-        if (data.youtube_pack && data.youtube_pack.thumbnails && data.youtube_pack.thumbnails.length) {
+        if (data && data.youtube_pack && data.youtube_pack.thumbnails && data.youtube_pack.thumbnails.length) {
             window._latestYoutubePack = data.youtube_pack;
             let btn = document.getElementById("stage11-yt-pack-btn");
             if (!btn) {

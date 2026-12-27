@@ -745,10 +745,10 @@ def build_multi_clip_movie_pipeline(
     # Permanent Rule: Always prepend the 30s Journey Highlight / B-Roll montage at the beginning of the timeline
     try:
         from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
-        intro_mp4 = FINAL_EXPORT_DIR / "JOURNEY_HIGHLIGHT_30S.mp4"
-        if len(raw_clips) > 1:
-            build_journey_highlight_30s(raw_clips=raw_clips, output_path=str(intro_mp4), aspect_ratio=aspect_ratio)
-        if intro_mp4.exists() and intro_mp4.stat().st_size > 50000:
+        intro_name = "JOURNEY_HIGHLIGHT_30S_SHORTS.mp4" if aspect_ratio == "9:16" else "JOURNEY_HIGHLIGHT_30S.mp4"
+        intro_mp4 = FINAL_EXPORT_DIR / intro_name
+        intro_res = build_journey_highlight_30s(raw_clips=raw_clips, output_path=str(intro_mp4), aspect_ratio=aspect_ratio)
+        if intro_res.get("status") == "ok" and intro_mp4.exists() and intro_mp4.stat().st_size > 50000:
             norm_intro = UPLOADS_DIR / "full_movie_seg_000_intro_30s.mp4"
             cmd_intro = [
                 FFMPEG_PATH, "-y", "-threads", "0",
