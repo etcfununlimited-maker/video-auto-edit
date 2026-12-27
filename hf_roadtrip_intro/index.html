@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "RoadTripImpact";
+        src: url("assets/fonts/Impact.ttf") format("truetype");
+        font-weight: 400;
+        font-style: normal;
+      }
+      :root {
+        --ground: #0f172a;
+        --comic-orange: #c2410c;
+        --comic-yellow: #facc15;
+        --comic-cyan: #0ea5e9;
+        --ink: #ffffff;
+        --navy-shadow: #1e3a8a;
+        --font-display: "RoadTripImpact", sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--font-display);
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .layer-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      .bg-photo {
+        position: absolute;
+        inset: -40px;
+        width: calc(100% + 80px);
+        height: calc(100% + 80px);
+        object-fit: cover;
+      }
+      .warm-tint {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, rgba(255, 94, 20, 0.35), rgba(15, 23, 42, 0.45));
+      }
+      .cutout-img {
+        position: absolute;
+        bottom: 0;
+        object-fit: contain;
+      }
+      .prop-badge {
+        position: absolute;
+        font-size: 96px;
+        line-height: 1;
+      }
+      .block-title-3d {
+        font-family: var(--font-display);
+        text-transform: uppercase;
+        text-align: center;
+        color: #ffffff;
+        letter-spacing: 0.03em;
+        line-height: 1.05;
+        text-shadow:
+          6px 6px 0 var(--navy-shadow),
+          -3px -3px 0 #0f172a,
+          3px -3px 0 #0f172a,
+          -3px 3px 0 #0f172a,
+          3px 3px 0 #0f172a;
+      }
+      .comic-bg {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 50%, #c2410c 0%, #9a3412 58%, #431407 100%);
+      }
+      .comic-rays {
+        position: absolute;
+        inset: -300px;
+        background: repeating-conic-gradient(
+          from 0deg,
+          rgba(255, 255, 255, 0.14) 0deg 12deg,
+          transparent 12deg 24deg
+        );
+      }
+      .wow-flag {
+        position: absolute;
+        top: 90px;
+        left: 240px;
+        background: #fde047;
+        color: #0f172a;
+        padding: 12px 32px;
+        font-size: 36px;
+        border: 4px solid #0f172a;
+        border-radius: 12px;
+        box-shadow: 5px 5px 0 #0f172a;
+      }
+      .behind-text {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 270px;
+        color: #ffffff;
+        letter-spacing: 0.04em;
+        text-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="13"
+      data-width="1920"
+      data-height="1080"
+      data-composition-variables='[{"id":"b1_bg","type":"image","label":"Beat 1 Background","default":"assets/photos/kashi_bg.jpg"},{"id":"anirban_cutout","type":"image","label":"Anirban Cutout","default":"assets/cutouts/anirban_cutout.png"},{"id":"b3_bg","type":"image","label":"Beat 3 Background","default":"assets/photos/ganga_boat.jpg"},{"id":"aditi_cutout","type":"image","label":"Aditi Cutout","default":"assets/cutouts/aditi_cutout.png"},{"id":"family_cutout","type":"image","label":"Family Cutout","default":"assets/cutouts/family_cutout.png"},{"id":"behind_text","type":"string","label":"Behind Text","default":"ROAD TRIP"},{"id":"title_1_top","type":"string","label":"Card 1 Top","default":"DRIVES • CHAI • FUN"},{"id":"title_1_bot","type":"string","label":"Card 1 Bottom","default":"WITH ADITI & ANIRBAN"},{"id":"title_2_top","type":"string","label":"Card 2 Top","default":"MILES • MOMENTS • MEMORIES"},{"id":"title_2_bot","type":"string","label":"Card 2 Bottom","default":"WITH ADITI & ANIRBAN"},{"id":"title_3_top","type":"string","label":"Card 3 Top","default":"FULL ON THROTTLE!"},{"id":"title_3_bot","type":"string","label":"Card 3 Bottom","default":"ADITI & ANIRBAN ROAD TRIPS"}]'
+    >
+      <audio id="bgm" src="assets/audio/bgm.wav" data-start="0" data-duration="13" data-track-index="0"></audio>
+
+      <!-- BEAT 1 (0.0s - 3.2s): Anirban Hero Cutout + Floating Road-Trip Props -->
+      <div id="beat1" class="clip" data-start="0" data-duration="3.2" data-track-index="1" data-layout-allow-overflow>
+        <div class="layer-inner" id="beat1-inner">
+          <img class="bg-photo" id="b1-bg" src="assets/photos/kashi_bg.jpg" data-var-src="b1_bg" />
+          <div class="warm-tint"></div>
+          <img
+            id="b1-anirban"
+            class="cutout-img"
+            src="assets/cutouts/anirban_cutout.png"
+            data-var-src="anirban_cutout"
+            style="left: 460px; height: 960px;"
+          />
+          <div id="prop-chai" class="prop-badge" style="left: 190px; top: 220px;" data-layout-allow-occlusion>☕</div>
+          <div id="prop-car" class="prop-badge" style="right: 210px; top: 180px;" data-layout-allow-occlusion>🚗</div>
+          <div id="prop-shades" class="prop-badge" style="left: 230px; bottom: 190px;" data-layout-allow-occlusion>🕶️</div>
+          <div id="prop-pin" class="prop-badge" style="right: 230px; bottom: 200px;" data-layout-allow-occlusion>📍</div>
+        </div>
+      </div>
+
+      <!-- BEAT 2 (3.0s - 4.3s): Liquid Sky-Blue Paint Splash Wipe -->
+      <div id="beat2-splash" class="clip" data-start="3.0" data-duration="1.3" data-track-index="2" data-layout-allow-overflow>
+        <div class="layer-inner" id="splash-inner">
+          <svg viewBox="0 0 1920 1080" width="1920" height="1080" id="splash-svg">
+            <circle cx="960" cy="540" r="1400" fill="#0ea5e9" />
+            <circle cx="420" cy="280" r="240" fill="#38bdf8" />
+            <circle cx="1520" cy="760" r="290" fill="#0284c7" />
+            <circle cx="1380" cy="240" r="160" fill="#7dd3fc" />
+            <circle cx="340" cy="820" r="180" fill="#bae6fd" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- BEAT 3 (4.2s - 6.8s): Aditi Hero Cutout + Road-Trip Props + Brush X -->
+      <div id="beat3" class="clip" data-start="4.2" data-duration="2.6" data-track-index="3" data-layout-allow-overflow>
+        <div class="layer-inner" id="beat3-inner" style="background: #1e293b;">
+          <img class="bg-photo" id="b3-bg" src="assets/photos/ganga_boat.jpg" data-var-src="b3_bg" />
+          <div class="warm-tint" style="background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(15, 23, 42, 0.55));"></div>
+          <img
+            id="b3-aditi"
+            class="cutout-img"
+            src="assets/cutouts/aditi_cutout.png"
+            data-var-src="aditi_cutout"
+            style="left: 520px; height: 960px;"
+          />
+          <div id="b3-prop1" class="prop-badge" style="left: 200px; top: 200px;" data-layout-allow-occlusion>🛣️</div>
+          <div id="b3-prop2" class="prop-badge" style="right: 200px; top: 210px;" data-layout-allow-occlusion>📸</div>
+          <svg id="brush-x" viewBox="0 0 1920 1080" width="1920" height="1080" style="position:absolute;inset:0;opacity:0;">
+            <path d="M 300 180 L 1620 900" stroke="#ffffff" stroke-width="58" stroke-linecap="round" />
+            <path d="M 1620 180 L 300 900" stroke="#ffffff" stroke-width="58" stroke-linecap="round" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- BEAT 4 (6.7s - 8.2s): Text-Behind-Person ("ROAD TRIP") + Family Cutout -->
+      <div id="beat4" class="clip" data-start="6.7" data-duration="1.5" data-track-index="4" data-layout-allow-overflow>
+        <div class="layer-inner" id="beat4-inner" style="background: #991b1b;">
+          <div id="b4-behind-txt" class="behind-text" data-var-text="behind_text" data-layout-allow-occlusion>ROAD TRIP</div>
+          <img
+            id="b4-family"
+            class="cutout-img"
+            src="assets/cutouts/family_cutout.png"
+            data-var-src="family_cutout"
+            style="left: 160px; width: 1600px; height: auto;"
+          />
+        </div>
+      </div>
+
+      <!-- BEAT 5 (8.1s - 13.0s): Pop-Art Orange Comic Title Card (3 Cycling Beats) -->
+      <div id="beat5" class="clip" data-start="8.1" data-duration="4.9" data-track-index="5" data-layout-allow-overflow>
+        <div class="layer-inner" id="beat5-inner">
+          <div class="comic-bg"></div>
+          <div class="comic-rays" id="comic-rays"></div>
+          <div class="wow-flag" id="wow-flag">ROAD TRIP!</div>
+
+          <svg viewBox="0 0 1920 1080" width="1920" height="1080" style="position:absolute;inset:0;">
+            <polygon points="200,340 280,250 260,320 330,320 240,430 265,355" fill="#fde047" stroke="#0f172a" stroke-width="6" />
+            <polygon points="1660,720 1740,630 1720,700 1790,700 1700,810 1725,735" fill="#fde047" stroke="#0f172a" stroke-width="6" />
+            <circle cx="1580" cy="210" r="34" fill="#2563eb" stroke="#0f172a" stroke-width="6" />
+            <circle cx="290" cy="820" r="28" fill="#a3e635" stroke="#0f172a" stroke-width="6" />
+          </svg>
+
+          <!-- Card 5A (8.1s - 9.6s) -->
+          <div id="card-5a" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 160px;">
+            <div class="block-title-3d" style="font-size:122px;color:#fde047;" data-var-text="title_1_top">DRIVES • CHAI • FUN</div>
+            <div class="block-title-3d" style="font-size:112px;margin-top:16px;" data-var-text="title_1_bot">WITH ADITI &amp; ANIRBAN</div>
+          </div>
+
+          <!-- Card 5B (9.6s - 11.1s) -->
+          <div id="card-5b" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 160px;opacity:0;">
+            <div class="block-title-3d" style="font-size:116px;" data-var-text="title_2_top">MILES • MOMENTS • MEMORIES</div>
+            <div class="block-title-3d" style="font-size:112px;color:#fde047;margin-top:16px;" data-var-text="title_2_bot">WITH ADITI &amp; ANIRBAN</div>
+          </div>
+
+          <!-- Card 5C (11.1s - 13.0s) -->
+          <div id="card-5c" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 160px;opacity:0;">
+            <div class="block-title-3d" style="font-size:138px;color:#fde047;" data-var-text="title_3_top">FULL ON THROTTLE!</div>
+            <div class="block-title-3d" style="font-size:96px;margin-top:18px;" data-var-text="title_3_bot">ADITI &amp; ANIRBAN ROAD TRIPS</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      // Beat 1: 0.0 - 3.2
+      tl.fromTo("#b1-bg", { scale: 1.0 }, { scale: 1.08, duration: 3.2, ease: "none" }, 0);
+      tl.fromTo("#b1-anirban", { y: 180, scale: 0.88, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: "back.out(1.7)" }, 0.05);
+      tl.fromTo("#prop-chai", { y: -80, rotation: -18, opacity: 0 }, { y: 18, rotation: 8, opacity: 1, duration: 0.55, ease: "back.out(1.8)" }, 0.25);
+      tl.fromTo("#prop-car", { x: 100, rotation: 15, opacity: 0 }, { x: -16, rotation: -6, opacity: 1, duration: 0.55, ease: "back.out(1.8)" }, 0.45);
+      tl.fromTo("#prop-shades", { scale: 0, rotation: -20, opacity: 0 }, { scale: 1.08, rotation: 10, opacity: 1, duration: 0.45, ease: "back.out(2.0)" }, 0.75);
+      tl.fromTo("#prop-pin", { y: 80, scale: 0.5, opacity: 0 }, { y: -15, scale: 1.05, opacity: 1, duration: 0.45, ease: "back.out(1.8)" }, 1.05);
+
+      // Beat 2: 3.0 - 4.3 liquid splash sweep
+      tl.fromTo("#splash-inner", { scale: 0.1, rotation: -25, opacity: 0 }, { scale: 1.35, rotation: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, 3.0);
+      tl.to("#splash-inner", { opacity: 0, scale: 1.6, duration: 0.45, ease: "power2.in" }, 3.8);
+
+      // Beat 3: 4.2 - 6.8 Aditi + brush X
+      tl.fromTo("#b3-bg", { scale: 1.08 }, { scale: 1.0, duration: 2.6, ease: "none" }, 4.2);
+      tl.fromTo("#b3-aditi", { y: 160, scale: 0.9, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: "back.out(1.7)" }, 4.25);
+      tl.fromTo("#b3-prop1", { scale: 0, rotation: -15, opacity: 0 }, { scale: 1.1, rotation: 8, opacity: 1, duration: 0.4, ease: "back.out(1.8)" }, 4.55);
+      tl.fromTo("#b3-prop2", { scale: 0, rotation: 15, opacity: 0 }, { scale: 1.1, rotation: -8, opacity: 1, duration: 0.4, ease: "back.out(1.8)" }, 4.75);
+      tl.fromTo("#brush-x", { opacity: 0, scale: 0.7 }, { opacity: 0.95, scale: 1.05, duration: 0.25, ease: "power2.out" }, 6.35);
+
+      // Beat 4: 6.7 - 8.2 Text behind family
+      tl.fromTo("#b4-behind-txt", { scale: 0.8, opacity: 0 }, { scale: 1.04, opacity: 1, duration: 0.35, ease: "power4.out" }, 6.7);
+      tl.fromTo("#b4-family", { y: 120, scale: 0.92, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.4, ease: "back.out(1.5)" }, 6.75);
+
+      // Beat 5: 8.1 - 13.0 Pop-art comic burst
+      tl.fromTo("#comic-rays", { rotation: 0 }, { rotation: 45, duration: 4.9, ease: "none" }, 8.1);
+      tl.fromTo("#wow-flag", { scale: 0, rotation: -12 }, { scale: 1, rotation: -6, duration: 0.35, ease: "back.out(2.0)" }, 8.2);
+      tl.fromTo("#card-5a", { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.28, ease: "back.out(1.7)" }, 8.15);
+      tl.to("#card-5a", { opacity: 0, scale: 1.1, duration: 0.18 }, 9.25);
+      tl.fromTo("#card-5b", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(1.7)" }, 9.45);
+      tl.to("#card-5b", { opacity: 0, scale: 1.1, duration: 0.18 }, 10.60);
+      tl.fromTo("#card-5c", { scale: 0.5, opacity: 0 }, { scale: 1.04, opacity: 1, duration: 0.3, ease: "back.out(1.8)" }, 10.80);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
