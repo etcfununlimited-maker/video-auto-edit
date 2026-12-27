@@ -318,9 +318,7 @@ def _build_mashup_html(
         vis_dur = round(max(1.2, total_dur_sec - start - 3.0) if is_last else dur, 2)
         if not is_last:
             cut_t = round(acc, 2)
-            t_start = round(max(0.0, cut_t - 0.15), 2)
             t_dur = 1.30
-            acc += 1.00  # 1.0s bridge so the transition is clearly readable between beats
             rtl = (idx % 2 == 1)
             from_x = w + 260 if rtl else -(w + 260)
             to_x = -(w + 260) if rtl else w + 260
@@ -328,27 +326,43 @@ def _build_mashup_html(
             tid = f"trans-{idx+1}"
 
             if idx % 2 == 0:
-                # Even transitions: Cyan Water-Splash Wave Wipe (like 20261226_104341 reference)
+                # Even transitions: Cel-Shaded Hokusai/Anime Wave flowing WITHIN the current clip (no black gap)
+                t_start = round(max(0.0, cut_t - 0.85), 2)
                 trans_html.append(
                     f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
                     f'    <div id="{tid}-curtain" class="splash-wipe-curtain">\n'
                     f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;">\n'
-                    f'        <defs><linearGradient id="sg{idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00f5ff"/><stop offset="50%" stop-color="#00b4d8"/><stop offset="100%" stop-color="#0077b6"/></linearGradient></defs>\n'
-                    f'        <path d="M-120,1080 L-120,380 Q180,180 460,340 T1040,260 T1580,180 T2040,320 L2040,1080 Z" fill="url(#sg{idx})" opacity="0.95"/>\n'
-                    f'        <path d="M-120,1080 L-120,520 Q260,340 580,500 T1180,410 T1720,340 T2040,480 L2040,1080 Z" fill="#48cae4" opacity="0.88"/>\n'
-                    f'        <path d="M-120,1080 L-120,680 Q340,540 720,690 T1380,610 T2040,660 L2040,1080 Z" fill="#90e0ef" opacity="0.85"/>\n'
-                    f'        <circle cx="340" cy="210" r="28" fill="#90e0ef" opacity="0.9"/><circle cx="780" cy="150" r="22" fill="#00f5ff" opacity="0.9"/>\n'
-                    f'        <circle cx="1290" cy="140" r="34" fill="#48cae4" opacity="0.9"/><circle cx="1640" cy="240" r="24" fill="#caf0f8" opacity="0.9"/>\n'
+                    f'        <!-- Left curling Hokusai wave crest + hollow -->\n'
+                    f'        <path d="M-40,1080 L-40,40 Q140,80 280,140 C420,200 470,60 540,120 C590,160 520,230 430,220 C310,205 240,340 280,520 C320,690 480,750 740,770 C920,785 1120,760 1320,820 L1960,860 L1960,1080 Z" fill="#0b5280"/>\n'
+                    f'        <!-- Left foam cap curling inward -->\n'
+                    f'        <path d="M-40,0 L420,0 C510,0 590,45 570,115 C555,165 480,175 435,145 C390,115 350,155 295,140 C220,120 195,210 110,220 C40,228 -40,180 -40,120 Z" fill="#c9f2fa"/>\n'
+                    f'        <path d="M-40,110 C60,190 160,185 240,130 C320,75 400,140 465,125 C520,110 550,60 570,115 C550,180 460,210 380,185 C290,155 220,260 140,360 C70,450 90,640 210,740 L-40,760 Z" fill="#22cce8"/>\n'
+                    f'        <!-- Mid-teal layered wave body across bottom -->\n'
+                    f'        <path d="M-40,760 C120,640 310,610 470,690 C610,760 760,805 980,765 C1190,725 1380,835 1620,885 L1960,850 L1960,1080 L-40,1080 Z" fill="#168ab5"/>\n'
+                    f'        <!-- Deep ocean under-trough -->\n'
+                    f'        <path d="M-40,910 C220,830 460,880 740,860 C1020,840 1280,780 1560,840 L1960,820 L1960,1080 L-40,1080 Z" fill="#0b5280"/>\n'
+                    f'        <!-- Right billowing anime foam splash plumes (leaving center character window open) -->\n'
+                    f'        <path d="M780,760 C760,670 840,600 940,625 C980,550 1070,540 1125,595 C1090,460 1150,310 1255,215 C1355,125 1475,180 1495,305 C1595,280 1690,340 1675,445 C1775,410 1885,350 1960,310 L1960,870 C1760,850 1620,890 1520,970 C1485,840 1370,795 1230,825 C1060,860 880,835 780,760 Z" fill="#c9f2fa"/>\n'
+                    f'        <!-- Negative-space splash cutouts & bright cyan highlights on right plume -->\n'
+                    f'        <path d="M840,785 C980,770 1080,680 1170,645 C1245,615 1220,730 1330,740 C1450,750 1540,630 1665,610 C1780,590 1880,640 1960,680 L1960,875 C1760,840 1600,900 1520,990 C1470,860 1340,810 1190,835 C1030,860 910,830 840,785 Z" fill="#22cce8"/>\n'
+                    f'        <polygon points="1245,395 1315,435 1255,485" fill="#22cce8"/>\n'
+                    f'        <polygon points="1535,445 1575,465 1545,490" fill="#168ab5"/>\n'
+                    f'        <!-- Bottom-left & bottom-center foam tongues -->\n'
+                    f'        <path d="M160,720 C240,660 350,670 430,725 C540,730 660,750 780,760 C680,810 520,825 380,795 C270,770 190,775 160,720 Z" fill="#22cce8"/>\n'
+                    f'        <path d="M510,745 C580,705 680,715 760,765 C840,750 930,760 1005,805 C910,845 770,845 670,815 C590,790 530,785 510,745 Z" fill="#c9f2fa"/>\n'
                     f'      </svg>\n'
                     f'    </div>\n'
                     f'  </div>'
                 )
                 tweens_js.append(
-                    f'  tl.fromTo("#{tid}-curtain", {{ y: {h + 120}, scale: 0.96 }}, {{ y: 0, scale: 1.04, duration: 0.50, ease: "power2.out" }}, {t_start});\n'
-                    f'  tl.to("#{tid}-curtain", {{ y: -{h + 120}, scale: 1.08, duration: 0.45, ease: "power2.in" }}, {round(t_start + 0.85, 2)});'
+                    f'  tl.fromTo("#{tid}-curtain", {{ y: {round(h * 0.65)}, scale: 0.92, opacity: 0.0 }}, {{ y: 0, scale: 1.0, opacity: 1.0, duration: 0.48, ease: "power2.out" }}, {t_start});\n'
+                    f'  tl.to("#{tid}-curtain", {{ y: -18, x: -32, scale: 1.06, duration: 0.42, ease: "sine.inOut" }}, {round(t_start + 0.48, 2)});\n'
+                    f'  tl.to("#{tid}-curtain", {{ y: {round(h * 0.72)}, opacity: 0.0, duration: 0.40, ease: "power2.in" }}, {round(t_start + 0.90, 2)});'
                 )
             else:
-                # Odd transitions: World-Map + Moving Car Wipe
+                # Odd transitions: World-Map + Moving Car Wipe (1.0s bridge between beats)
+                t_start = round(max(0.0, cut_t - 0.15), 2)
+                acc += 1.00
                 trans_html.append(
                     f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
                     f'    <div id="{tid}-curtain" class="map-wipe-curtain">\n'
@@ -558,7 +572,7 @@ def _build_mashup_html(
   .finale-topics {{ font-size: {"25px" if is_shorts else "32px"}; color: #ffffff; letter-spacing: 2px; }}
   .map-wipe-layer {{ z-index: 40; pointer-events: none; overflow: hidden; }}
   .map-wipe-curtain {{ position: absolute; inset: 0; box-shadow: 0 0 60px rgba(0,229,255,0.65); border-left: 8px solid #ffd166; border-right: 8px solid #00e5ff; }}
-  .splash-wipe-curtain {{ position: absolute; inset: 0; filter: drop-shadow(0 -16px 36px rgba(0,229,255,0.75)); }}
+  .splash-wipe-curtain {{ position: absolute; inset: 0; }}
   .map-car-wrap {{ position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); filter: drop-shadow(0 14px 24px rgba(0,0,0,0.65)); }}
 </style>
 </head>
