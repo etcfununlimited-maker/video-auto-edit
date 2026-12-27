@@ -320,50 +320,73 @@ def _build_mashup_html(
             cut_t = round(acc, 2)
             t_start = round(max(0.0, cut_t - 0.15), 2)
             t_dur = 1.30
-            acc += 1.00  # 1.0s bridge so the map & car are clearly readable between beats
+            acc += 1.00  # 1.0s bridge so the transition is clearly readable between beats
             rtl = (idx % 2 == 1)
             from_x = w + 260 if rtl else -(w + 260)
             to_x = -(w + 260) if rtl else w + 260
             car_flip = ' transform="scale(-1,1) translate(-220,0)"' if rtl else ""
             tid = f"trans-{idx+1}"
-            trans_html.append(
-                f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
-                f'    <div id="{tid}-curtain" class="map-wipe-curtain">\n'
-                f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.96;">\n'
-                f'        <defs><linearGradient id="mg{idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#023047"/><stop offset="50%" stop-color="#0077b6"/><stop offset="100%" stop-color="#ffb703"/></linearGradient></defs>\n'
-                f'        <rect width="1920" height="1080" fill="url(#mg{idx})"/>\n'
-                f'        <g stroke="rgba(255,255,255,0.16)" stroke-width="2" fill="none">\n'
-                f'          <line x1="0" y1="270" x2="1920" y2="270"/><line x1="0" y1="540" x2="1920" y2="540"/><line x1="0" y1="810" x2="1920" y2="810"/>\n'
-                f'          <line x1="480" y1="0" x2="480" y2="1080"/><line x1="960" y1="0" x2="960" y2="1080"/><line x1="1440" y1="0" x2="1440" y2="1080"/>\n'
-                f'        </g>\n'
-                f'        <g fill="rgba(255,209,102,0.22)" stroke="rgba(255,255,255,0.35)" stroke-width="3">\n'
-                f'          <path d="M180,260 Q320,180 490,240 T720,380 Q620,520 440,510 T210,410 Z"/>\n'
-                f'          <path d="M840,200 Q1050,150 1240,240 T1520,350 Q1450,560 1210,590 T920,460 Z"/>\n'
-                f'          <path d="M1320,650 Q1520,620 1680,740 T1610,910 Q1420,930 1310,810 Z"/>\n'
-                f'        </g>\n'
-                f'        <path d="M-80,580 Q480,430 960,540 T2000,500" fill="none" stroke="#ffd166" stroke-width="14" stroke-dasharray="36 22" stroke-linecap="round"/>\n'
-                f'      </svg>\n'
-                f'      <div id="{tid}-car" class="map-car-wrap">\n'
-                f'        <svg viewBox="0 0 220 110" width="260" height="130">\n'
-                f'          <g{car_flip}>\n'
-                f'            <ellipse cx="110" cy="96" rx="88" ry="10" fill="rgba(0,0,0,0.45)"/>\n'
-                f'            <path d="M24,68 L36,36 Q44,24 62,24 L132,24 Q148,24 162,40 L194,50 Q208,54 208,68 L208,82 L18,82 Z" fill="#ffbe0b" stroke="#ffffff" stroke-width="5"/>\n'
-                f'            <path d="M56,32 L126,32 L148,50 L46,50 Z" fill="#023047"/>\n'
-                f'            <circle cx="58" cy="84" r="17" fill="#111827" stroke="#ffffff" stroke-width="5"/>\n'
-                f'            <circle cx="164" cy="84" r="17" fill="#111827" stroke="#ffffff" stroke-width="5"/>\n'
-                f'          </g>\n'
-                f'        </svg>\n'
-                f'      </div>\n'
-                f'    </div>\n'
-                f'  </div>'
-            )
-            car_from_x = 820 if rtl else -820
-            car_to_x = -820 if rtl else 820
-            tweens_js.append(
-                f'  tl.fromTo("#{tid}-curtain", {{ x: {from_x} }}, {{ x: 0, duration: 0.25, ease: "power2.out" }}, {t_start});\n'
-                f'  tl.fromTo("#{tid}-car", {{ x: {car_from_x}, y: 24 }}, {{ x: {car_to_x}, y: -18, duration: 1.10, ease: "power1.inOut" }}, {round(t_start + 0.10, 2)});\n'
-                f'  tl.to("#{tid}-curtain", {{ x: {to_x}, duration: 0.25, ease: "power2.in" }}, {round(t_start + 1.05, 2)});'
-            )
+
+            if idx % 2 == 0:
+                # Even transitions: Cyan Water-Splash Wave Wipe (like 20261226_104341 reference)
+                trans_html.append(
+                    f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
+                    f'    <div id="{tid}-curtain" class="splash-wipe-curtain">\n'
+                    f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;">\n'
+                    f'        <defs><linearGradient id="sg{idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00f5ff"/><stop offset="50%" stop-color="#00b4d8"/><stop offset="100%" stop-color="#0077b6"/></linearGradient></defs>\n'
+                    f'        <path d="M-120,1080 L-120,380 Q180,180 460,340 T1040,260 T1580,180 T2040,320 L2040,1080 Z" fill="url(#sg{idx})" opacity="0.95"/>\n'
+                    f'        <path d="M-120,1080 L-120,520 Q260,340 580,500 T1180,410 T1720,340 T2040,480 L2040,1080 Z" fill="#48cae4" opacity="0.88"/>\n'
+                    f'        <path d="M-120,1080 L-120,680 Q340,540 720,690 T1380,610 T2040,660 L2040,1080 Z" fill="#90e0ef" opacity="0.85"/>\n'
+                    f'        <circle cx="340" cy="210" r="28" fill="#90e0ef" opacity="0.9"/><circle cx="780" cy="150" r="22" fill="#00f5ff" opacity="0.9"/>\n'
+                    f'        <circle cx="1290" cy="140" r="34" fill="#48cae4" opacity="0.9"/><circle cx="1640" cy="240" r="24" fill="#caf0f8" opacity="0.9"/>\n'
+                    f'      </svg>\n'
+                    f'    </div>\n'
+                    f'  </div>'
+                )
+                tweens_js.append(
+                    f'  tl.fromTo("#{tid}-curtain", {{ y: {h + 120}, scale: 0.96 }}, {{ y: 0, scale: 1.04, duration: 0.50, ease: "power2.out" }}, {t_start});\n'
+                    f'  tl.to("#{tid}-curtain", {{ y: -{h + 120}, scale: 1.08, duration: 0.45, ease: "power2.in" }}, {round(t_start + 0.85, 2)});'
+                )
+            else:
+                # Odd transitions: World-Map + Moving Car Wipe
+                trans_html.append(
+                    f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
+                    f'    <div id="{tid}-curtain" class="map-wipe-curtain">\n'
+                    f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.96;">\n'
+                    f'        <defs><linearGradient id="mg{idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#023047"/><stop offset="50%" stop-color="#0077b6"/><stop offset="100%" stop-color="#ffb703"/></linearGradient></defs>\n'
+                    f'        <rect width="1920" height="1080" fill="url(#mg{idx})"/>\n'
+                    f'        <g stroke="rgba(255,255,255,0.16)" stroke-width="2" fill="none">\n'
+                    f'          <line x1="0" y1="270" x2="1920" y2="270"/><line x1="0" y1="540" x2="1920" y2="540"/><line x1="0" y1="810" x2="1920" y2="810"/>\n'
+                    f'          <line x1="480" y1="0" x2="480" y2="1080"/><line x1="960" y1="0" x2="960" y2="1080"/><line x1="1440" y1="0" x2="1440" y2="1080"/>\n'
+                    f'        </g>\n'
+                    f'        <g fill="rgba(255,209,102,0.22)" stroke="rgba(255,255,255,0.35)" stroke-width="3">\n'
+                    f'          <path d="M180,260 Q320,180 490,240 T720,380 Q620,520 440,510 T210,410 Z"/>\n'
+                    f'          <path d="M840,200 Q1050,150 1240,240 T1520,350 Q1450,560 1210,590 T920,460 Z"/>\n'
+                    f'          <path d="M1320,650 Q1520,620 1680,740 T1610,910 Q1420,930 1310,810 Z"/>\n'
+                    f'        </g>\n'
+                    f'        <path d="M-80,580 Q480,430 960,540 T2000,500" fill="none" stroke="#ffd166" stroke-width="14" stroke-dasharray="36 22" stroke-linecap="round"/>\n'
+                    f'      </svg>\n'
+                    f'      <div id="{tid}-car" class="map-car-wrap">\n'
+                    f'        <svg viewBox="0 0 220 110" width="260" height="130">\n'
+                    f'          <g{car_flip}>\n'
+                    f'            <ellipse cx="110" cy="96" rx="88" ry="10" fill="rgba(0,0,0,0.45)"/>\n'
+                    f'            <path d="M24,68 L36,36 Q44,24 62,24 L132,24 Q148,24 162,40 L194,50 Q208,54 208,68 L208,82 L18,82 Z" fill="#ffbe0b" stroke="#ffffff" stroke-width="5"/>\n'
+                    f'            <path d="M56,32 L126,32 L148,50 L46,50 Z" fill="#023047"/>\n'
+                    f'            <circle cx="58" cy="84" r="17" fill="#111827" stroke="#ffffff" stroke-width="5"/>\n'
+                    f'            <circle cx="164" cy="84" r="17" fill="#111827" stroke="#ffffff" stroke-width="5"/>\n'
+                    f'          </g>\n'
+                    f'        </svg>\n'
+                    f'      </div>\n'
+                    f'    </div>\n'
+                    f'  </div>'
+                )
+                car_from_x = 820 if rtl else -820
+                car_to_x = -820 if rtl else 820
+                tweens_js.append(
+                    f'  tl.fromTo("#{tid}-curtain", {{ x: {from_x} }}, {{ x: 0, duration: 0.25, ease: "power2.out" }}, {t_start});\n'
+                    f'  tl.fromTo("#{tid}-car", {{ x: {car_from_x}, y: 24 }}, {{ x: {car_to_x}, y: -18, duration: 1.10, ease: "power1.inOut" }}, {round(t_start + 0.10, 2)});\n'
+                    f'  tl.to("#{tid}-curtain", {{ x: {to_x}, duration: 0.25, ease: "power2.in" }}, {round(t_start + 1.05, 2)});'
+                )
         is_port_vid = v["aspect"] == "portrait"
 
         if is_shorts:
@@ -381,6 +404,24 @@ def _build_mashup_html(
         )
 
         layer_items: list[str] = ['    <div class="color-wash"></div>']
+        # 3-Layer Depth: Traveling car & road-trip props passing BEHIND the foreground character (L->R & R->L)
+        bg_car_svg = '<svg viewBox="0 0 220 110" width="190" height="95"><path d="M24,68 L36,36 Q44,24 62,24 L132,24 Q148,24 162,40 L194,50 Q208,54 208,68 L208,82 L18,82 Z" fill="#ffbe0b" stroke="#ffffff" stroke-width="5"/><path d="M56,32 L126,32 L148,50 L46,50 Z" fill="#023047"/><circle cx="58" cy="84" r="16" fill="#111827" stroke="#ffffff" stroke-width="5"/><circle cx="164" cy="84" r="16" fill="#111827" stroke="#ffffff" stroke-width="5"/></svg>'
+        bg_props = [
+            (bg_car_svg, int(h * 0.62), True),
+            ('<span style="font-size:92px;">🧳</span>', int(h * 0.24), False),
+            ('<span style="font-size:84px;">📸</span>', int(h * 0.42), True),
+            ('<span style="font-size:84px;">🧭</span>', int(h * 0.74), False),
+        ]
+        for p_idx, (p_html, p_top, ltr) in enumerate(bg_props):
+            pid = f"b{idx+1}-prop-{p_idx}"
+            sx = -260 if ltr else w + 260
+            ex = w + 260 if ltr else -260
+            rot = 12 if ltr else -12
+            layer_items.append(f'    <div id="{pid}" class="bg-travel-prop" style="top:{p_top}px; left:0px;">{p_html}</div>')
+            tweens_js.append(
+                f'  tl.fromTo("#{pid}", {{ x: {sx}, rotation: {-rot} }}, {{ x: {ex}, rotation: {rot}, duration: {round(vis_dur, 2)}, ease: "none" }}, {start});'
+            )
+
         beat_photos = buckets[idx]
         card_ids: list[str] = []
         face_boxes = (
@@ -502,9 +543,10 @@ def _build_mashup_html(
   .rich-bg {{ position: absolute; inset: 0; background: radial-gradient(circle at 20% 25%, rgba(255,179,0,0.35), transparent 48%), radial-gradient(circle at 80% 70%, rgba(0,229,255,0.28), transparent 52%), linear-gradient(135deg, #0c142c 0%, #1a0f2e 50%, #0a1f24 100%); }}
 {land_css}
   .color-wash {{ position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,26,0.30) 0%, rgba(8,12,26,0.06) 45%, rgba(8,12,26,0.58) 100%); pointer-events: none; }}
-  .photo-card {{ position: absolute; background: #ffffff; padding: 10px 10px 20px 10px; border-radius: 12px; box-shadow: 0 18px 42px rgba(0,0,0,0.7), 0 0 0 2.5px rgba(255,209,102,0.75); overflow: hidden; }}
+  .photo-card {{ position: absolute; z-index: 14; background: #ffffff; padding: 10px 10px 20px 10px; border-radius: 12px; box-shadow: 0 18px 42px rgba(0,0,0,0.7), 0 0 0 2.5px rgba(255,209,102,0.75); overflow: hidden; }}
   .photo-card img {{ width: 100%; height: 100%; object-fit: cover; border-radius: 6px; display: block; }}
-  .fg-cutout {{ position: absolute; pointer-events: none; filter: drop-shadow(0 16px 30px rgba(0,0,0,0.8)) drop-shadow(0 0 16px rgba(255,196,0,0.35)); }}
+  .bg-travel-prop {{ position: absolute; z-index: 6; pointer-events: none; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.65)); }}
+  .fg-cutout {{ position: absolute; z-index: 22; pointer-events: none; filter: drop-shadow(0 16px 30px rgba(0,0,0,0.8)) drop-shadow(0 0 16px rgba(255,196,0,0.35)); }}
   .fg-cutout img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
   .banner-pill {{ position: absolute; padding: 14px 32px; border-radius: 999px; background: linear-gradient(90deg, #ff6b00 0%, #ffbe0b 55%, #00e5ff 100%); border: 4px solid #ffffff; box-shadow: 0 14px 32px rgba(0,0,0,0.78); color: #090d1a; font-size: {"30px" if is_shorts else "38px"}; letter-spacing: 1.5px; text-transform: uppercase; }}
   .finale-bg {{ position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, #ffb703 0%, #fb8500 38%, #023047 92%); }}
@@ -516,6 +558,7 @@ def _build_mashup_html(
   .finale-topics {{ font-size: {"25px" if is_shorts else "32px"}; color: #ffffff; letter-spacing: 2px; }}
   .map-wipe-layer {{ z-index: 40; pointer-events: none; overflow: hidden; }}
   .map-wipe-curtain {{ position: absolute; inset: 0; box-shadow: 0 0 60px rgba(0,229,255,0.65); border-left: 8px solid #ffd166; border-right: 8px solid #00e5ff; }}
+  .splash-wipe-curtain {{ position: absolute; inset: 0; filter: drop-shadow(0 -16px 36px rgba(0,229,255,0.75)); }}
   .map-car-wrap {{ position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); filter: drop-shadow(0 14px 24px rgba(0,0,0,0.65)); }}
 </style>
 </head>
