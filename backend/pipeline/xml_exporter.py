@@ -1907,10 +1907,99 @@ def export_premiere_fcp_xml(
         if total_frames > last_when:
             kfs.append((total_frames, normal_val))
 
+def slice_continuous_tracks_to_v1_boundaries(seq: ET.Element) -> None:
+    """
+    Split continuous overlay/music clipitems on Track V2 (Title), Track V3 (Captions),
+    and Track A2 (Music) at every Track V1 clip boundary so trimming/cutting/ripple-deleting
+    V1+A1 keeps Title, Captions, and Music 100% locked and in sync.
+    """
+    import copy
+
+    vtracks = seq.findall(".//video/track")
+    atracks = seq.findall(".//audio/track")
+    if not vtracks:
+        return
+
+    v1_bounds = []
+    for ci in vtracks[0].findall("clipitem"):
+        st = int(ci.findtext("start") or 0)
+        en = int(ci.findtext("end") or 0)
+        if en > st:
+            v1_bounds.append((st, en))
+    if not v1_bounds:
+        return
+
+    target_tracks = []
+    if len(vtracks) >= 2:
+        target_tracks.append(("v2", vtracks[1]))
+    if len(vtracks) >= 3:
+        target_tracks.append(("v3", vtracks[2]))
+    if len(atracks) >= 2:
+        target_tracks.append(("a2", atracks[1]))
+
+    for tlabel, tr in target_tracks:
+        orig_items = list(tr.findall("clipitem"))
+        if not orig_items:
+            continue
+        new_items = []
+        slice_idx = 1
+        for ci in orig_items:
+            c_st = int(ci.findtext("start") or 0)
+            c_en = int(ci.findtext("end") or 0)
+            c_in = int(ci.findtext("in") or 0)
+            # Only slice items that span across multiple V1 boundaries
+            overlaps = [(max(c_st, vst), min(c_en, ven)) for vst, ven in v1_bounds if min(c_en, ven) > max(c_st, vst)]
+            if len(overlaps) <= 1:
+                new_items.append(ci)
+                continue
+
+            file_el = ci.find("file")
+            file_id = file_el.get("id") if file_el is not None else None
+            first_slice = True
+            for seg_st, seg_en in overlaps:
+                seg_dur = seg_en - seg_st
+                seg_in = c_in + (seg_st - c_st)
+                seg_out = seg_in + seg_dur
+                sc = copy.deepcopy(ci)
+                sc.set("id", f"clipitem-{tlabel}-slice-{slice_idx}")
+                slice_idx += 1
+                for tag, val in (("start", seg_st), ("end", seg_en), ("in", seg_in), ("out", seg_out)):
+                    el = sc.find(tag)
+                    if el is not None:
+                        el.text = str(val)
+                # Keep full <file> definition on first slice; reference by id on subsequent slices
+                if not first_slice and file_id:
+                    fe = sc.find("file")
+                    if fe is not None:
+                        for ch in list(fe):
+                            fe.remove(ch)
+                        fe.set("id", file_id)
+                first_slice = False
+                # Shift keyframe <when> values to be clip-relative for this slice
+                for param in sc.findall(".//filter//parameter"):
+                    kfs = list(param.findall("keyframe"))
+                    if kfs:
+                        for kf in kfs:
+                            w_el = kf.find("when")
+                            if w_el is not None:
+                                w_val = int(float(w_el.text or 0))
+                                if seg_st <= w_val <= seg_en:
+                                    w_el.text = str(w_val - seg_st)
+                                else:
+                                    param.remove(kf)
+                new_items.append(sc)
+        for ci in orig_items:
+            tr.remove(ci)
+        for ci in new_items:
+            tr.append(ci)
+
+
         for w_val, v_val in kfs:
             kf = ET.SubElement(param, "keyframe")
             ET.SubElement(kf, "when").text = str(w_val)
             ET.SubElement(kf, "value").text = str(v_val)
+
+    slice_continuous_tracks_to_v1_boundaries(seq)
 
     # Add Sequence Markers for AI cut points (Shift+M in Premiere Pro) and Video Collages,
     # and export CUT_REPORT.csv + CUT_REPORT.txt alongside PREMIERE_PRO_PROJECT.xml
