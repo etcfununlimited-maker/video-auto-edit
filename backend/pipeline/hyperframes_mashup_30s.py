@@ -1,0 +1,543 @@
+"""
+Dynamic 30-Second HyperFrames Pop-Art Mashup Intro (16:9 & 9:16)
+ANIRBAN AUTOMATIONS - AUTO VIDEO EDITOR V5_PRO
+
+Strictly sources raw clips and photos from RAW_INPUT_DIR
+(C:\\Users\\bhupp\\Desktop\\ANIRBAN AUTOMATIONS\\AUTO EDIT MOVIE\\raw_input)
+so every intro is 100% relevant and dynamic to the current vlog only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Callable, Optional
+
+import cv2
+import numpy as np
+from PIL import Image, ImageEnhance, ImageOps
+
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
+from backend.config import (
+    FFMPEG_PATH,
+    FINAL_EXPORT_DIR,
+    MUSIC_DIR,
+    RAW_INPUT_DIR,
+    SUPPORTED_IMAGE_EXTS,
+    SUPPORTED_VIDEO_EXTS,
+)
+
+HYPERFRAMES_CLI = Path(r"C:\Users\bhupp\.gemini\config\skills\hyperframes\scripts\plugin-cli.mjs")
+IMPACT_FONT_CANDIDATES = [
+    Path(r"C:\Users\bhupp\Desktop\ANIRBAN AUTOMATIONS\AUTO VIDEO EDITOR V5_PRO\hf_best_30s_mashup\assets\fonts\Impact.ttf"),
+    Path(r"C:\Users\bhupp\Desktop\ANIRBAN AUTOMATIONS\AUTO VIDEO EDITOR V5_PRO\hf_roadtrip_intro\assets\fonts\Impact.ttf"),
+    Path(r"C:\Windows\Fonts\impact.ttf"),
+]
+
+
+def _collect_current_vlog_media(media_files: Optional[list[str]] = None) -> tuple[list[Path], list[Path]]:
+    """Collect video clips and photos strictly from RAW_INPUT_DIR for the current vlog."""
+    raw_root = RAW_INPUT_DIR.resolve()
+    vids: list[Path] = []
+    photos: list[Path] = []
+
+    if media_files:
+        for f in media_files:
+            p = Path(f)
+            if not p.exists() or not p.is_file():
+                continue
+            try:
+                p.resolve().relative_to(raw_root)
+            except ValueError:
+                continue
+            ext = p.suffix.lower()
+            if ext in SUPPORTED_VIDEO_EXTS:
+                vids.append(p)
+            elif ext in SUPPORTED_IMAGE_EXTS:
+                photos.append(p)
+
+    # Always scan RAW_INPUT_DIR directly if videos or photos are missing (e.g., stitcher passed only videos)
+    if not vids or not photos:
+        for p in sorted(raw_root.iterdir(), key=lambda x: x.name.lower()):
+            if not p.is_file():
+                continue
+            ext = p.suffix.lower()
+            if not vids and ext in SUPPORTED_VIDEO_EXTS:
+                vids.append(p)
+            elif not photos and ext in SUPPORTED_IMAGE_EXTS:
+                photos.append(p)
+
+    # Deduplicate preserving order
+    vids = list(dict.fromkeys(vids))
+    photos = sorted(list(dict.fromkeys(photos)), key=lambda x: x.name.lower())
+    return vids, photos
+
+
+def _find_best_window(video_path: Path, win_dur: float) -> tuple[float, float, float]:
+    """Return (best_start, total_dur, visual_score) for a video clip."""
+    cap = cv2.VideoCapture(str(video_path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    total_dur = total_frames / fps if fps > 0 else 0.0
+    if total_dur <= 0.2:
+        cap.release()
+        return 0.0, 0.0, 0.0
+    if total_dur <= win_dur + 0.2:
+        cap.release()
+        return 0.0, total_dur, 50.0
+
+    step = 0.5
+    scores: list[tuple[float, float]] = []
+    t = 0.0
+    prev_gray = None
+    while t <= total_dur - 0.1:
+        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
+        ok, frame = cap.read()
+        if not ok:
+            break
+        small = cv2.resize(frame, (320, 180))
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+        sat = float(hsv[:, :, 1].mean())
+        motion = 0.0 if prev_gray is None else float(np.abs(gray.astype(np.float32) - prev_gray.astype(np.float32)).mean())
+        prev_gray = gray
+        score = sharp * 0.4 + sat * 1.2 + motion * 2.5
+        scores.append((t, score))
+        t += step
+    cap.release()
+
+    if not scores:
+        return 0.0, total_dur, 10.0
+    win_steps = max(1, int(round(win_dur / step)))
+    best_t, best_sum = 0.0, -1.0
+    for i in range(0, max(1, len(scores) - win_steps + 1)):
+        s = sum(x[1] for x in scores[i:i + win_steps])
+        if s > best_sum:
+            best_sum = s
+            best_t = scores[i][0]
+    avg_score = best_sum / max(1, win_steps)
+    return min(best_t, max(0.0, total_dur - win_dur)), total_dur, avg_score
+
+
+def _make_sticker_cutout(src_jpg: Path, dst_png: Path, border_px: int = 12) -> bool:
+    """Create a crisp white-border foreground sticker cutout via rembg."""
+    try:
+        from rembg import remove
+    except Exception:
+        return False
+
+    im = Image.open(src_jpg).convert("RGBA")
+    im.thumbnail((960, 960), Image.Resampling.LANCZOS)
+    cut = remove(im)
+    arr = np.array(cut)
+    alpha = arr[:, :, 3].copy()
+
+    num, labels, stats, _ = cv2.connectedComponentsWithStats((alpha > 35).astype(np.uint8))
+    if num > 1:
+        areas = [(i, int(stats[i, cv2.CC_STAT_AREA])) for i in range(1, num)]
+        areas.sort(key=lambda x: x[1], reverse=True)
+        keep_ids = {areas[0][0]}
+        if len(areas) > 1 and areas[1][1] > areas[0][1] * 0.25:
+            keep_ids.add(areas[1][0])
+        alpha[~np.isin(labels, list(keep_ids))] = 0
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (border_px * 2 + 1, border_px * 2 + 1))
+    dilated = cv2.dilate(alpha, kernel, iterations=1)
+    ys, xs = np.where(dilated > 15)
+    if len(ys) == 0:
+        return False
+    y1, y2 = max(0, int(ys.min()) - 4), min(arr.shape[0], int(ys.max()) + 4)
+    x1, x2 = max(0, int(xs.min()) - 4), min(arr.shape[1], int(xs.max()) + 4)
+    out = np.zeros((y2 - y1, x2 - x1, 4), dtype=np.uint8)
+    d_sub = dilated[y1:y2, x1:x2]
+    a_sub = alpha[y1:y2, x1:x2]
+    rgb_sub = arr[y1:y2, x1:x2, :3]
+    white_mask = d_sub > 20
+    out[white_mask] = [255, 255, 255, 255]
+    out[white_mask, 3] = d_sub[white_mask]
+    fg_a = (a_sub.astype(np.float32) / 255.0)[:, :, None]
+    out[:, :, :3] = (rgb_sub * fg_a + out[:, :, :3] * (1.0 - fg_a)).astype(np.uint8)
+    out[:, :, 3] = np.maximum(out[:, :, 3], a_sub)
+    Image.fromarray(out, "RGBA").save(dst_png)
+    return True
+
+
+def _pick_music_file() -> Optional[Path]:
+    werq = MUSIC_DIR / "Werq.mp3"
+    if werq.exists():
+        return werq
+    for ext in ("*.mp3", "*.wav"):
+        found = sorted(MUSIC_DIR.glob(ext))
+        if found:
+            return found[0]
+    return None
+
+
+def _build_mashup_html(
+    is_shorts: bool,
+    video_items: list[dict],
+    photo_files: list[str],
+    cutout_files: list[str],
+    has_audio: bool,
+) -> str:
+    w, h = (1080, 1920) if is_shorts else (1920, 1080)
+    comp_id = "vlog-mashup-shorts-30s" if is_shorts else "vlog-mashup-30s"
+
+    # Distribute all available photos evenly across 8 beats
+    n_beats = len(video_items)
+    buckets: list[list[str]] = [[] for _ in range(n_beats)]
+    for i, pf in enumerate(photo_files):
+        buckets[i % n_beats].append(pf)
+
+    banners = [
+        "ROAD TRIPS • MILES • TRAVEL",
+        "HOTEL REVIEWS • PLACES",
+        "VIBRANT JOURNEYS",
+        "MEMORIES ON THE ROAD",
+        "EXPLORE • DISCOVER • DRIVE",
+        "PLACES • CULTURE • STAYS",
+        "MILES OF SMILES",
+        "AND THE JOURNEY CONTINUES...",
+    ]
+
+    beats_html: list[str] = []
+    tweens_js: list[str] = []
+    acc = 0.0
+    p_counter = 1
+
+    for idx, v in enumerate(video_items):
+        dur = v["dur"]
+        start = round(acc, 2)
+        acc += dur
+        is_last = idx == n_beats - 1
+        vis_dur = round(max(1.2, dur - 2.6) if is_last else dur, 2)
+        is_port_vid = v["aspect"] == "portrait"
+
+        if is_shorts:
+            vid_cls = "port-vid" if is_port_vid else "land-vid"
+        else:
+            vid_cls = "port-vid" if is_port_vid else "bg-vid"
+
+        if not is_shorts and is_port_vid:
+            beats_html.append(
+                f'  <div id="b{idx+1}-bg" class="clip" data-start="{start}" data-duration="{dur}" data-track-kind="graphics"><div class="rich-bg"></div></div>'
+            )
+
+        beats_html.append(
+            f'  <video id="vid-{idx+1:02d}" class="clip {vid_cls}" data-start="{start}" data-duration="{vis_dur}" src="assets/videos/{v["file"]}" muted playsinline preload="auto"></video>'
+        )
+
+        layer_items: list[str] = ['    <div class="color-wash"></div>']
+        beat_photos = buckets[idx]
+        card_ids: list[str] = []
+
+        for j, pf in enumerate(beat_photos):
+            cid = f"p{p_counter:02d}"
+            p_counter += 1
+            card_ids.append(f"#{cid}")
+            if is_shorts:
+                cols = min(4, max(1, len(beat_photos)))
+                row = j // cols
+                col = j % cols
+                cw = int((1000 - (cols - 1) * 16) / cols)
+                ch = int(cw * 1.25)
+                cx = 40 + col * (cw + 16)
+                cy = 120 + row * (ch + 16)
+            else:
+                if is_port_vid:
+                    cols = 2
+                    row = j // cols
+                    col = j % cols
+                    cw, ch = 500, 360
+                    cx = 720 + col * 540
+                    cy = 90 + row * 400
+                else:
+                    cols = min(5, max(1, len(beat_photos)))
+                    row = j // cols
+                    col = j % cols
+                    cw = min(330, int((1760 - (cols - 1) * 24) / cols))
+                    ch = int(cw * 1.28)
+                    cx = 80 + col * (cw + 24)
+                    cy = 105 + row * (ch + 20) + (20 if col % 2 == 1 else 0)
+            layer_items.append(
+                f'    <div id="{cid}" class="photo-card" style="left:{cx}px; top:{cy}px; width:{cw}px; height:{ch}px;"><img src="assets/photos/{pf}" alt="{cid}" /></div>'
+            )
+
+        if cutout_files and not is_last:
+            cut_f = cutout_files[idx % len(cutout_files)]
+            cut_id = f"cut-{idx+1:02d}"
+            if is_shorts:
+                layer_items.append(
+                    f'    <div id="{cut_id}" class="fg-cutout" style="right:16px; bottom:210px; width:440px; height:500px;"><img src="assets/cutouts/{cut_f}" alt="cutout" /></div>'
+                )
+            else:
+                layer_items.append(
+                    f'    <div id="{cut_id}" class="fg-cutout" style="right:30px; bottom:0px; width:520px; height:600px;"><img src="assets/cutouts/{cut_f}" alt="cutout" /></div>'
+                )
+            tweens_js.append(
+                f'  tl.from("#{cut_id}", {{ y: 140, scale: 0.85, opacity: 0, duration: 0.45, ease: "back.out(1.4)" }}, {round(start + 0.18, 2)});'
+            )
+
+        pill_left = 720 if (not is_shorts and is_port_vid) else (44 if is_shorts else 70)
+        pill_bottom = 185 if is_shorts else 58
+        layer_items.append(
+            f'    <div class="banner-pill" style="left:{pill_left}px; bottom:{pill_bottom}px;">{banners[idx % len(banners)]}</div>'
+        )
+
+        beats_html.append(
+            f'  <div id="b{idx+1}-layer" class="clip" data-start="{start}" data-duration="{vis_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
+            + "\n".join(layer_items)
+            + "\n  </div>"
+        )
+        if card_ids:
+            tweens_js.append(
+                f'  tl.from("{", ".join(card_ids)}", {{ scale: 0.65, y: 50, opacity: 0, rotation: -4, duration: 0.38, stagger: 0.12, ease: "back.out(1.6)" }}, {round(start + 0.08, 2)});'
+            )
+
+    fin_c1 = cutout_files[0] if cutout_files else ""
+    fin_c2 = cutout_files[1] if len(cutout_files) > 1 else fin_c1
+    fin_cut_html = ""
+    if fin_c1:
+        b_px = 120 if is_shorts else 0
+        fin_cut_html += f'    <div id="fin-c1" class="fg-cutout" style="left:20px; bottom:{b_px}px; width:440px; height:380px;"><img src="assets/cutouts/{fin_c1}" alt="c1" /></div>\n'
+    if fin_c2:
+        b_px = 120 if is_shorts else 0
+        fin_cut_html += f'    <div id="fin-c2" class="fg-cutout" style="right:20px; bottom:{b_px}px; width:380px; height:430px;"><img src="assets/cutouts/{fin_c2}" alt="c2" /></div>\n'
+
+    audio_tag = (
+        '  <audio id="bgm-werq" class="clip" data-start="0" data-duration="30" src="assets/audio/werq.mp3" data-volume="0.95" data-fade-out="1.2"></audio>'
+        if has_audio
+        else ""
+    )
+
+    land_css = (
+        """  video.land-vid { position: absolute; left: 40px; top: 560px; width: 1000px; height: 562px; border-radius: 24px; border: 6px solid #ffd166; box-shadow: 0 22px 60px rgba(0,0,0,0.8); object-fit: cover; background: #000; }
+  video.port-vid { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; background: #000; }"""
+        if is_shorts
+        else """  video.bg-vid { position: absolute; inset: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  video.port-vid { position: absolute; left: 90px; top: 70px; width: 560px; height: 940px; border-radius: 28px; border: 8px solid #ffd166; box-shadow: 0 24px 70px rgba(0,0,0,0.75); object-fit: cover; background: #000; }"""
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={w}, height={h}" />
+<title>Full On Throttle — 30s Dynamic Vlog Intro</title>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+  @font-face {{
+    font-family: "ImpactLocal";
+    src: url("assets/fonts/Impact.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #070913; font-family: "ImpactLocal", "Arial Black", sans-serif; }}
+  #scene {{ position: relative; width: {w}px; height: {h}px; overflow: hidden; background: radial-gradient(circle at 30% 30%, #162447 0%, #0b1020 55%, #05070e 100%); }}
+  .clip {{ position: absolute; inset: 0; }}
+  .rich-bg {{ position: absolute; inset: 0; background: radial-gradient(circle at 20% 25%, rgba(255,179,0,0.35), transparent 48%), radial-gradient(circle at 80% 70%, rgba(0,229,255,0.28), transparent 52%), linear-gradient(135deg, #0c142c 0%, #1a0f2e 50%, #0a1f24 100%); }}
+{land_css}
+  .color-wash {{ position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,26,0.30) 0%, rgba(8,12,26,0.06) 45%, rgba(8,12,26,0.58) 100%); pointer-events: none; }}
+  .photo-card {{ position: absolute; background: #ffffff; padding: 10px 10px 20px 10px; border-radius: 12px; box-shadow: 0 18px 42px rgba(0,0,0,0.7), 0 0 0 2.5px rgba(255,209,102,0.75); overflow: hidden; }}
+  .photo-card img {{ width: 100%; height: 100%; object-fit: cover; border-radius: 6px; display: block; }}
+  .fg-cutout {{ position: absolute; pointer-events: none; filter: drop-shadow(0 16px 30px rgba(0,0,0,0.8)) drop-shadow(0 0 16px rgba(255,196,0,0.35)); }}
+  .fg-cutout img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
+  .banner-pill {{ position: absolute; padding: 14px 32px; border-radius: 999px; background: linear-gradient(90deg, #ff6b00 0%, #ffbe0b 55%, #00e5ff 100%); border: 4px solid #ffffff; box-shadow: 0 14px 32px rgba(0,0,0,0.78); color: #090d1a; font-size: {"30px" if is_shorts else "38px"}; letter-spacing: 1.5px; text-transform: uppercase; }}
+  .finale-bg {{ position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, #ffb703 0%, #fb8500 38%, #023047 92%); }}
+  .comic-rays {{ position: absolute; left: 50%; top: 50%; width: 2600px; height: 2600px; margin-left: -1300px; margin-top: -1300px; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,0.16) 0deg 10deg, rgba(0,0,0,0.08) 10deg 20deg); }}
+  .finale-card {{ position: absolute; left: 50%; top: {"38%" if is_shorts else "50%"}; transform: translate(-50%, -50%); width: {"940px" if is_shorts else "1460px"}; padding: 48px 50px; border-radius: 34px; background: rgba(9,14,32,0.93); border: 7px solid #ffd166; box-shadow: 0 28px 80px rgba(0,0,0,0.85); text-align: center; }}
+  .finale-kicker {{ font-size: {"30px" if is_shorts else "36px"}; color: #00e5ff; letter-spacing: 3px; margin-bottom: 14px; }}
+  .finale-main {{ font-size: {"66px" if is_shorts else "82px"}; line-height: 1.06; color: #ffd166; text-shadow: 4px 4px 0 #ff006e, 7px 7px 0 #000; letter-spacing: 2px; margin-bottom: 22px; }}
+  .finale-sub {{ display: inline-block; padding: 12px 34px; border-radius: 999px; background: linear-gradient(90deg, #ff006e, #ffbe0b); color: #090d1a; font-size: {"32px" if is_shorts else "38px"}; border: 4px solid #ffffff; margin-bottom: 20px; }}
+  .finale-topics {{ font-size: {"25px" if is_shorts else "32px"}; color: #ffffff; letter-spacing: 2px; }}
+</style>
+</head>
+<body>
+<div id="scene" data-composition-id="{comp_id}" data-duration="30" data-width="{w}" data-height="{h}" data-fps="30" data-layout-allow-overlap="true">
+  <div class="rich-bg"></div>
+{audio_tag}
+{chr(10).join(beats_html)}
+  <div id="finale-layer" class="clip" data-start="27.2" data-duration="2.8" data-track-kind="graphics" data-layout-allow-overlap="true">
+    <div class="finale-bg"></div>
+    <div id="comic-rays" class="comic-rays"></div>
+    <div id="finale-card" class="finale-card">
+      <div class="finale-kicker">ROAD TRIPS • MILES • TRAVEL</div>
+      <div class="finale-main">SUBSCRIBE TO FULL ON THROTTLE</div>
+      <div class="finale-sub">YOUTUBE &nbsp;•&nbsp; INSTAGRAM</div>
+      <div class="finale-topics">ROAD TRIPS • MILES • TRAVEL • HOTEL REVIEWS • PLACES</div>
+    </div>
+{fin_cut_html}
+  </div>
+</div>
+<script>
+  window.__timelines = window.__timelines || {{}};
+  const tl = gsap.timeline({{ paused: true }});
+{chr(10).join(tweens_js)}
+  tl.to("#comic-rays", {{ rotation: 28, duration: 2.8, ease: "none" }}, 27.2);
+  tl.from("#finale-card", {{ scale: 0.65, opacity: 0, duration: 0.45, ease: "back.out(1.7)" }}, 27.25);
+  tl.set({{}}, {{}}, 30.0);
+  window.__timelines["{comp_id}"] = tl;
+</script>
+</body>
+</html>
+"""
+
+
+def build_hyperframes_mashup_30s(
+    media_files: Optional[list[str]] = None,
+    raw_clips: Optional[list[str]] = None,
+    output_path: Optional[str] = None,
+    aspect_ratio: str = "16:9",
+    target_duration: float = 30.0,
+    progress_callback: Optional[Callable[[int, str], None]] = None,
+) -> dict:
+    """
+    Build a 30s HyperFrames Pop-Art Mashup Intro strictly from RAW_INPUT_DIR
+    (current vlog's raw clips + photos) and Werq.mp3.
+    """
+    if not HYPERFRAMES_CLI.exists() or not shutil.which("node"):
+        return {"status": "error", "message": "HyperFrames CLI or Node.js unavailable"}
+
+    vid_paths, photo_paths = _collect_current_vlog_media(media_files or raw_clips)
+    if not vid_paths:
+        return {"status": "error", "message": f"No raw video clips found in {RAW_INPUT_DIR}"}
+
+    is_shorts = str(aspect_ratio).strip() == "9:16"
+    work_dir = FINAL_EXPORT_DIR / "INTRO_30S" / ("hf_auto_shorts" if is_shorts else "hf_auto_master")
+    if work_dir.exists():
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+    # Init HyperFrames project
+    subprocess.run(
+        ["node", str(HYPERFRAMES_CLI), "init", str(work_dir), "--skip-skills", "--skill=hyperframes"],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+    assets = work_dir / "assets"
+    for sub in ("photos", "videos", "cutouts", "audio", "fonts"):
+        (assets / sub).mkdir(parents=True, exist_ok=True)
+
+    # Copy local Impact.ttf
+    for fc in IMPACT_FONT_CANDIDATES:
+        if fc.exists():
+            shutil.copy2(fc, assets / "fonts" / "Impact.ttf")
+            break
+
+    # Copy Werq.mp3
+    music_src = _pick_music_file()
+    has_audio = False
+    if music_src and music_src.exists():
+        shutil.copy2(music_src, assets / "audio" / "werq.mp3")
+        has_audio = True
+
+    # Convert up to 34 current vlog photos (upright + vibrant color boost)
+    chosen_photos = photo_paths[:34]
+    photo_files: list[str] = []
+    photo_scores: list[tuple[float, str]] = []
+    for idx, p in enumerate(chosen_photos, 1):
+        try:
+            im = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
+            im.thumbnail((1440, 1440), Image.Resampling.LANCZOS)
+            im = ImageEnhance.Color(im).enhance(1.22)
+            im = ImageEnhance.Contrast(im).enhance(1.10)
+            im = ImageEnhance.Sharpness(im).enhance(1.08)
+            out_name = f"photo_{idx:02d}.jpg"
+            im.save(assets / "photos" / out_name, quality=90)
+            photo_files.append(out_name)
+            hsv = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2HSV)
+            photo_scores.append((float(hsv[:, :, 1].mean()), out_name))
+        except Exception:
+            continue
+
+    # Generate up to 5 foreground cutouts from top vibrant photos
+    photo_scores.sort(reverse=True)
+    cutout_files: list[str] = []
+    for idx, (_, pf) in enumerate(photo_scores[:5], 1):
+        dst = assets / "cutouts" / f"cutout_{idx:02d}.png"
+        if _make_sticker_cutout(assets / "photos" / pf, dst):
+            cutout_files.append(dst.name)
+
+    # Score & pick top 8 clips (or all available) summing to target_duration (30s)
+    scored_vids = []
+    for vp in vid_paths:
+        best_s, tot_d, sc = _find_best_window(vp, 4.0)
+        if tot_d >= 1.5:
+            scored_vids.append((sc, vp, best_s, tot_d))
+    scored_vids.sort(key=lambda x: x[0], reverse=True)
+    selected = scored_vids[:8]
+    if not selected:
+        return {"status": "error", "message": "No usable raw video clips >= 1.5s"}
+
+    # Allocate durations summing exactly to 30.0s
+    n_sel = len(selected)
+    base_dur = round(target_duration / n_sel, 2)
+    video_items: list[dict] = []
+    remaining = target_duration
+    for idx, (_, vp, best_s, tot_d) in enumerate(selected, 1):
+        dur = round(remaining if idx == n_sel else min(base_dur, max(2.0, tot_d)), 2)
+        remaining = round(remaining - dur, 2)
+        start = min(best_s, max(0.0, tot_d - dur))
+        out_name = f"v{idx:02d}.mp4"
+        dst_v = assets / "videos" / out_name
+        subprocess.run(
+            [
+                FFMPEG_PATH, "-y", "-ss", str(start), "-t", str(dur), "-i", str(vp),
+                "-an", "-r", "30",
+                "-vf", "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1080,ih))',eq=saturation=1.20:contrast=1.07",
+                "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                str(dst_v),
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        cap = cv2.VideoCapture(str(dst_v))
+        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1280)
+        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 720)
+        cap.release()
+        video_items.append({
+            "file": out_name,
+            "dur": dur,
+            "aspect": "landscape" if vw >= vh else "portrait",
+        })
+
+    html_str = _build_mashup_html(is_shorts, video_items, photo_files, cutout_files, has_audio)
+    (work_dir / "index.html").write_text(html_str, encoding="utf-8")
+
+    out_mp4 = Path(output_path) if output_path else (FINAL_EXPORT_DIR / ("JOURNEY_HIGHLIGHT_30S_SHORTS.mp4" if is_shorts else "JOURNEY_HIGHLIGHT_30S.mp4"))
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+
+    subprocess.run(
+        ["node", str(HYPERFRAMES_CLI), "render", "-o", str(out_mp4)],
+        cwd=str(work_dir),
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    beats = [{
+        "path": str(out_mp4),
+        "start": 0.0,
+        "end": target_duration,
+        "duration": target_duration,
+        "speed": 100,
+        "muted": False,
+        "is_intro_30s": True,
+        "role": "HyperFrames 30s Pop-Art Mashup Intro",
+    }]
+    return {
+        "status": "ok",
+        "mp4_path": str(out_mp4),
+        "total_duration": target_duration,
+        "beat_count": len(beats),
+        "beats": beats,
+        "music_track": music_src.name if music_src else "Werq.mp3",
+    }

@@ -415,12 +415,34 @@ def _render_video_beat(
 
 
 def build_journey_highlight_30s(
-    media_files: list[str],
+    media_files: Optional[list[str]] = None,
     per_clip_word_counts: Optional[dict] = None,
     per_clip_keep_segments: Optional[dict] = None,
     target_duration: float = 30.0,
     progress_callback: Optional[Callable[[int, str], None]] = None,
+    raw_clips: Optional[list[str]] = None,
+    output_path: Optional[str] = None,
+    aspect_ratio: str = "16:9",
+    use_hyperframes_mashup: bool = True,
 ) -> dict:
+    files_in = media_files or raw_clips or []
+    if use_hyperframes_mashup:
+        try:
+            from backend.pipeline.hyperframes_mashup_30s import build_hyperframes_mashup_30s
+            hf_res = build_hyperframes_mashup_30s(
+                media_files=files_in,
+                output_path=output_path,
+                aspect_ratio=aspect_ratio,
+                target_duration=target_duration,
+                progress_callback=progress_callback,
+            )
+            if hf_res.get("status") == "ok":
+                return hf_res
+            print(f"[Stage 11] HyperFrames mashup fallback notice: {hf_res.get('message')}")
+        except Exception as hf_ex:
+            print(f"[Stage 11] HyperFrames mashup fallback notice: {hf_ex}")
+
+    media_files = files_in
     word_counts = per_clip_word_counts or {}
     keep_segs = per_clip_keep_segments or {}
 

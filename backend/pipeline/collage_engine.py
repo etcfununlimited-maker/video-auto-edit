@@ -43,14 +43,15 @@ COLLAGE_STYLES_CATALOG = {
     18: {"id": 18, "name": "6-Frame Contact Sheet Grid", "photos": 6, "category": "5plus"},
     19: {"id": 19, "name": "Center Spotlight with Wing Accents", "photos": (3, 4, 5), "category": "5plus"},
     20: {"id": 20, "name": "Vogue Museum Editorial Spread", "photos": (3, 4), "category": "5plus"},
+    21: {"id": 21, "name": "Pop-Art Cutout + Polaroid Burst", "photos": (2, 3, 4, 5), "category": "5plus"},
 }
 
 _STYLE_CYCLE_TRACKER = {
-    2: [1, 2, 3, 4, 5],
-    3: [6, 7, 8, 9, 10, 19, 20],
-    4: [11, 12, 13, 14, 15, 16, 20],
-    5: [17, 19],
-    6: [18]
+    2: [1, 2, 3, 4, 5, 21],
+    3: [6, 7, 8, 9, 10, 19, 20, 21],
+    4: [11, 12, 13, 14, 15, 16, 20, 21],
+    5: [17, 19, 21],
+    6: [18, 21]
 }
 _STYLE_INDEX = {2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
 
@@ -602,6 +603,48 @@ def render_collage_segment(
         t1 = build_tile_filter(1, photo_paths[1 % n], tw_right, th_stack, pw_right, ph_stack, motion="pan_left", border_color="white")
         t2 = build_tile_filter(2, photo_paths[2 % n], tw_right, th_stack, pw_right, ph_stack, motion="pan_right", border_color="white")
         filter_complex = f"{t0};{t1};{t2};[v1][v2]vstack=inputs=2[r_col];[v0][r_col]hstack=inputs=2,pad={W}:{H}:0:0:color=white,format=yuv420p[vout]"
+
+    elif style_id == 21:
+        # Style 21: Pop-Art Cutout + Polaroid Burst (foreground rembg sticker over vibrant Polaroids)
+        tmp_img = UPLOADS_DIR / f".tmp_popart_collage_{Path(output_path).stem}.png"
+        _render_polaroid_canvas(photo_paths, str(tmp_img), width=W, height=H, style_variant="quad" if n >= 4 else "trio")
+        try:
+            import cv2, numpy as np
+            from PIL import ImageOps
+            from rembg import remove as _rembg_remove
+            base_im = Image.open(tmp_img).convert("RGBA")
+            hero_im = ImageOps.exif_transpose(Image.open(photo_paths[0])).convert("RGBA")
+            hero_im.thumbnail((720, 720), Image.Resampling.LANCZOS)
+            cut_im = _rembg_remove(hero_im)
+            arr = np.array(cut_im)
+            alpha = arr[:, :, 3]
+            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))
+            dilated = cv2.dilate(alpha, kernel, iterations=1)
+            ys, xs = np.where(dilated > 15)
+            if len(ys) > 0:
+                y1, y2 = max(0, int(ys.min()) - 4), min(arr.shape[0], int(ys.max()) + 4)
+                x1, x2 = max(0, int(xs.min()) - 4), min(arr.shape[1], int(xs.max()) + 4)
+                sticker = np.zeros((y2 - y1, x2 - x1, 4), dtype=np.uint8)
+                d_sub, a_sub, rgb_sub = dilated[y1:y2, x1:x2], alpha[y1:y2, x1:x2], arr[y1:y2, x1:x2, :3]
+                wm = d_sub > 20
+                sticker[wm] = [255, 255, 255, 255]
+                sticker[wm, 3] = d_sub[wm]
+                fg_a = (a_sub.astype(np.float32) / 255.0)[:, :, None]
+                sticker[:, :, :3] = (rgb_sub * fg_a + sticker[:, :, :3] * (1.0 - fg_a)).astype(np.uint8)
+                sticker[:, :, 3] = np.maximum(sticker[:, :, 3], a_sub)
+                st_pil = Image.fromarray(sticker, "RGBA")
+                st_pil.thumbnail((int(W * 0.34), int(H * 0.62)), Image.Resampling.LANCZOS)
+                base_im.alpha_composite(st_pil, (W - st_pil.width - 36, H - st_pil.height))
+                base_im.convert("RGB").save(tmp_img)
+        except Exception as e_pop:
+            print(f"Style 21 cutout notice (using Polaroid base): {e_pop}")
+        inputs = ["-loop", "1", "-t", f"{duration:.2f}", "-i", str(tmp_img)]
+        zoom_vf = (
+            f"scale={W}:{H}:force_original_aspect_ratio=increase,"
+            f"zoompan=z='min(1.0+in*{0.05/frames:.5f},1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30,"
+            f"format=yuv420p[vout]"
+        )
+        filter_complex = f"[0:v]{zoom_vf}"
 
     else:
         # Fallback to Style 01
