@@ -175,12 +175,108 @@ def _pick_music_file() -> Optional[Path]:
     return None
 
 
+def _detect_video_face_boxes(video_path: Path, target_w: int, target_h: int) -> list[tuple[int, int, int, int]]:
+    """Detect face bounding boxes (x, y, w, h) in target canvas coordinates from a sample frame."""
+    boxes: list[tuple[int, int, int, int]] = []
+    try:
+        model_p = Path(__file__).resolve().parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
+        cap = cv2.VideoCapture(str(video_path))
+        total_f = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, total_f // 2))
+        ok, frame = cap.read()
+        cap.release()
+        if not ok or frame is None or not model_p.exists() or not hasattr(cv2, "FaceDetectorYN"):
+            return boxes
+        fh, fw = frame.shape[:2]
+        # Scale frame to match object-fit: cover in target_w x target_h
+        scale = max(target_w / float(fw), target_h / float(fh))
+        nw, nh = int(round(fw * scale)), int(round(fh * scale))
+        resized = cv2.resize(frame, (nw, nh))
+        x_off = max(0, (nw - target_w) // 2)
+        y_off = max(0, (nh - target_h) // 2)
+        cropped = resized[y_off:y_off + target_h, x_off:x_off + target_w]
+        det = cv2.FaceDetectorYN.create(str(model_p), "", (target_w, target_h), 0.35, 0.3, 20)
+        _, faces = det.detect(cropped)
+        if faces is not None:
+            for f in faces:
+                fx, fy, fbw, fbh = int(f[0]), int(f[1]), int(f[2]), int(f[3])
+                # Add generous head/chin padding (35px)
+                boxes.append((max(0, fx - 35), max(0, fy - 45), fbw + 70, fbh + 80))
+    except Exception:
+        pass
+    return boxes
+
+
+def _rect_overlap(r1: tuple[int, int, int, int], r2: tuple[int, int, int, int]) -> int:
+    x1, y1, w1, h1 = r1
+    x2, y2, w2, h2 = r2
+    ix = max(0, min(x1 + w1, x2 + w2) - max(x1, x2))
+    iy = max(0, min(y1 + h1, y2 + h2) - max(y1, y2))
+    return ix * iy
+
+
+def _pick_face_safe_card_rects(
+    n_cards: int,
+    w: int,
+    h: int,
+    face_boxes: list[tuple[int, int, int, int]],
+) -> list[tuple[int, int, int, int]]:
+    """
+    Choose Polaroid card (x, y, cw, ch) rects that avoid covering at least the
+    primary face in the background video (falling back to compact edge rails).
+    """
+    if n_cards <= 0:
+        return []
+    # Candidate layout strategies for 16:9 (1920x1080)
+    cw, ch = 235, 295
+    candidates: list[list[tuple[int, int, int, int]]] = []
+    # Strategy A: Right-side 2-column grid (leaves left/center faces clear)
+    candidates.append([
+        (1340 + (j % 2) * 260, 48 + (j // 2) * 315, cw, ch) for j in range(n_cards)
+    ])
+    # Strategy B: Left-side 2-column grid (leaves center/right faces clear)
+    candidates.append([
+        (56 + (j % 2) * 260, 48 + (j // 2) * 315, cw, ch) for j in range(n_cards)
+    ])
+    # Strategy C: Split side rails (2 on far left, rest on far right — leaves entire center clear!)
+    rail: list[tuple[int, int, int, int]] = []
+    for j in range(n_cards):
+        if j % 2 == 0:
+            rail.append((44, 52 + (j // 2) * 315, cw, ch))
+        else:
+            rail.append((w - cw - 44, 52 + (j // 2) * 315, cw, ch))
+    candidates.append(rail)
+    # Strategy D: Compact bottom strip above pill (leaves upper faces clear)
+    candidates.append([
+        (60 + j * 255, h - 355, 230, 275) for j in range(n_cards)
+    ])
+
+    if not face_boxes:
+        return candidates[2]  # Split side rails leave center open by default
+
+    # Score each candidate: heavily penalize overlapping the largest (main) face
+    main_face = max(face_boxes, key=lambda b: b[2] * b[3])
+    best_layout = candidates[2]
+    best_penalty = float("inf")
+    for layout in candidates:
+        pen = 0
+        for rect in layout:
+            pen += _rect_overlap(rect, main_face) * 10
+            for fb in face_boxes:
+                pen += _rect_overlap(rect, fb)
+        if pen < best_penalty:
+            best_penalty = pen
+            best_layout = layout
+    return best_layout
+
+
 def _build_mashup_html(
     is_shorts: bool,
     video_items: list[dict],
     photo_files: list[str],
     cutout_files: list[str],
     has_audio: bool,
+    video_dir: Optional[Path] = None,
 ) -> str:
     w, h = (1080, 1920) if is_shorts else (1920, 1080)
     comp_id = "vlog-mashup-shorts-30s" if is_shorts else "vlog-mashup-30s"
@@ -232,6 +328,16 @@ def _build_mashup_html(
         layer_items: list[str] = ['    <div class="color-wash"></div>']
         beat_photos = buckets[idx]
         card_ids: list[str] = []
+        face_boxes = (
+            _detect_video_face_boxes(video_dir / v["file"], w, h)
+            if (video_dir is not None and not is_shorts and not is_port_vid)
+            else []
+        )
+        safe_rects = (
+            _pick_face_safe_card_rects(len(beat_photos), w, h, face_boxes)
+            if (not is_shorts and not is_port_vid)
+            else []
+        )
 
         for j, pf in enumerate(beat_photos):
             cid = f"p{p_counter:02d}"
@@ -254,13 +360,7 @@ def _build_mashup_html(
                     cx = 720 + col * 540
                     cy = 90 + row * 400
                 else:
-                    cols = min(5, max(1, len(beat_photos)))
-                    row = j // cols
-                    col = j % cols
-                    cw = min(330, int((1760 - (cols - 1) * 24) / cols))
-                    ch = int(cw * 1.28)
-                    cx = 80 + col * (cw + 24)
-                    cy = 105 + row * (ch + 20) + (20 if col % 2 == 1 else 0)
+                    cx, cy, cw, ch = safe_rects[j]
             layer_items.append(
                 f'    <div id="{cid}" class="photo-card" style="left:{cx}px; top:{cy}px; width:{cw}px; height:{ch}px;"><img src="assets/photos/{pf}" alt="{cid}" /></div>'
             )
@@ -273,8 +373,14 @@ def _build_mashup_html(
                     f'    <div id="{cut_id}" class="fg-cutout" style="right:16px; bottom:210px; width:440px; height:500px;"><img src="assets/cutouts/{cut_f}" alt="cutout" /></div>'
                 )
             else:
+                # Place foreground cutout away from main background face
+                cut_side = "right:30px;"
+                if face_boxes:
+                    mf = max(face_boxes, key=lambda b: b[2] * b[3])
+                    if (mf[0] + mf[2] / 2.0) > w * 0.55 and (mf[1] + mf[3]) > h * 0.45:
+                        cut_side = "left:30px;"
                 layer_items.append(
-                    f'    <div id="{cut_id}" class="fg-cutout" style="right:30px; bottom:0px; width:520px; height:600px;"><img src="assets/cutouts/{cut_f}" alt="cutout" /></div>'
+                    f'    <div id="{cut_id}" class="fg-cutout" style="{cut_side} bottom:0px; width:400px; height:460px;"><img src="assets/cutouts/{cut_f}" alt="cutout" /></div>'
                 )
             tweens_js.append(
                 f'  tl.from("#{cut_id}", {{ y: 140, scale: 0.85, opacity: 0, duration: 0.45, ease: "back.out(1.4)" }}, {round(start + 0.18, 2)});'
@@ -550,7 +656,7 @@ def build_hyperframes_mashup_30s(
         })
         extra_idx += 1
 
-    html_str = _build_mashup_html(is_shorts, video_items, photo_files, cutout_files, has_audio)
+    html_str = _build_mashup_html(is_shorts, video_items, photo_files, cutout_files, has_audio, video_dir=assets / "videos")
     (work_dir / "index.html").write_text(html_str, encoding="utf-8")
 
     out_mp4 = Path(output_path) if output_path else (FINAL_EXPORT_DIR / ("JOURNEY_HIGHLIGHT_30S_SHORTS.mp4" if is_shorts else "JOURNEY_HIGHLIGHT_30S.mp4"))
