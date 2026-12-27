@@ -299,6 +299,7 @@ def _build_mashup_html(
     ]
 
     beats_html: list[str] = []
+    trans_html: list[str] = []
     tweens_js: list[str] = []
     acc = 0.0
     p_counter = 1
@@ -309,6 +310,49 @@ def _build_mashup_html(
         acc += dur
         is_last = idx == n_beats - 1
         vis_dur = round(max(1.2, dur - 2.6) if is_last else dur, 2)
+        if not is_last:
+            cut_t = round(acc, 2)
+            t_start = round(max(0.0, cut_t - 0.30), 2)
+            t_dur = 0.65
+            rtl = (idx % 2 == 1)
+            from_x = w + 260 if rtl else -(w + 260)
+            to_x = -(w + 260) if rtl else w + 260
+            car_flip = ' transform="scale(-1,1) translate(-220,0)"' if rtl else ""
+            tid = f"trans-{idx+1}"
+            trans_html.append(
+                f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
+                f'    <div id="{tid}-curtain" class="map-wipe-curtain">\n'
+                f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.94;">\n'
+                f'        <defs><linearGradient id="mg{idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#023047"/><stop offset="50%" stop-color="#0077b6"/><stop offset="100%" stop-color="#ffb703"/></linearGradient></defs>\n'
+                f'        <rect width="1920" height="1080" fill="url(#mg{idx})"/>\n'
+                f'        <g stroke="rgba(255,255,255,0.16)" stroke-width="2" fill="none">\n'
+                f'          <line x1="0" y1="270" x2="1920" y2="270"/><line x1="0" y1="540" x2="1920" y2="540"/><line x1="0" y1="810" x2="1920" y2="810"/>\n'
+                f'          <line x1="480" y1="0" x2="480" y2="1080"/><line x1="960" y1="0" x2="960" y2="1080"/><line x1="1440" y1="0" x2="1440" y2="1080"/>\n'
+                f'        </g>\n'
+                f'        <g fill="rgba(255,209,102,0.22)" stroke="rgba(255,255,255,0.35)" stroke-width="3">\n'
+                f'          <path d="M180,260 Q320,180 490,240 T720,380 Q620,520 440,510 T210,410 Z"/>\n'
+                f'          <path d="M840,200 Q1050,150 1240,240 T1520,350 Q1450,560 1210,590 T920,460 Z"/>\n'
+                f'          <path d="M1320,650 Q1520,620 1680,740 T1610,910 Q1420,930 1310,810 Z"/>\n'
+                f'        </g>\n'
+                f'        <path d="M-80,580 Q480,430 960,540 T2000,500" fill="none" stroke="#ffd166" stroke-width="14" stroke-dasharray="36 22" stroke-linecap="round"/>\n'
+                f'      </svg>\n'
+                f'      <div id="{tid}-car" class="map-car-wrap">\n'
+                f'        <svg viewBox="0 0 220 110" width="240" height="120">\n'
+                f'          <g{car_flip}>\n'
+                f'            <ellipse cx="110" cy="96" rx="88" ry="10" fill="rgba(0,0,0,0.45)"/>\n'
+                f'            <path d="M24,68 L36,36 Q44,24 62,24 L132,24 Q148,24 162,40 L194,50 Q208,54 208,68 L208,82 L18,82 Z" fill="#ffbe0b" stroke="#ffffff" stroke-width="5"/>\n'
+                f'            <path d="M56,32 L126,32 L148,50 L46,50 Z" fill="#023047"/>\n'
+                f'            <circle cx="58" cy="84" r="17" fill="#111827" stroke="#ffffff" stroke-width="5"/>\n'
+                f'            <circle cx="164" cy="84" r="17" fill="#111827" stroke="#ffffff" stroke-width="5"/>\n'
+                f'          </g>\n'
+                f'        </svg>\n'
+                f'      </div>\n'
+                f'    </div>\n'
+                f'  </div>'
+            )
+            tweens_js.append(
+                f'  tl.fromTo("#{tid}-curtain", {{ x: {from_x} }}, {{ x: {to_x}, duration: {t_dur}, ease: "power2.inOut" }}, {t_start});'
+            )
         is_port_vid = v["aspect"] == "portrait"
 
         if is_shorts:
@@ -459,6 +503,9 @@ def _build_mashup_html(
   .finale-main {{ font-size: {"66px" if is_shorts else "82px"}; line-height: 1.06; color: #ffd166; text-shadow: 4px 4px 0 #ff006e, 7px 7px 0 #000; letter-spacing: 2px; margin-bottom: 22px; }}
   .finale-sub {{ display: inline-block; padding: 12px 34px; border-radius: 999px; background: linear-gradient(90deg, #ff006e, #ffbe0b); color: #090d1a; font-size: {"32px" if is_shorts else "38px"}; border: 4px solid #ffffff; margin-bottom: 20px; }}
   .finale-topics {{ font-size: {"25px" if is_shorts else "32px"}; color: #ffffff; letter-spacing: 2px; }}
+  .map-wipe-layer {{ z-index: 40; pointer-events: none; overflow: hidden; }}
+  .map-wipe-curtain {{ position: absolute; inset: 0; box-shadow: 0 0 60px rgba(0,229,255,0.65); border-left: 8px solid #ffd166; border-right: 8px solid #00e5ff; }}
+  .map-car-wrap {{ position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); filter: drop-shadow(0 14px 24px rgba(0,0,0,0.65)); }}
 </style>
 </head>
 <body>
@@ -466,6 +513,7 @@ def _build_mashup_html(
   <div class="rich-bg"></div>
 {audio_tag}
 {chr(10).join(beats_html)}
+{chr(10).join(trans_html)}
   <div id="finale-layer" class="clip" data-start="27.2" data-duration="2.8" data-track-kind="graphics" data-layout-allow-overlap="true">
     <div class="finale-bg"></div>
     <div id="comic-rays" class="comic-rays"></div>
