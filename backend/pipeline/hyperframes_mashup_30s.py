@@ -304,16 +304,23 @@ def _build_mashup_html(
     acc = 0.0
     p_counter = 1
 
+    # Allocate 1.25s per Car-Over-World-Map transition (with 1.0s bridge between beats -> ~40s total)
+    total_dur_sec = round(sum(float(v["dur"]) for v in video_items) + max(0, n_beats - 1) * 1.0 + 1.0, 2)
+    # Snap cleanly to 40.0s when 8 beats
+    if n_beats == 8:
+        total_dur_sec = 40.0
+
     for idx, v in enumerate(video_items):
         dur = v["dur"]
         start = round(acc, 2)
         acc += dur
         is_last = idx == n_beats - 1
-        vis_dur = round(max(1.2, dur - 2.6) if is_last else dur, 2)
+        vis_dur = round(max(1.2, total_dur_sec - start - 3.0) if is_last else dur, 2)
         if not is_last:
             cut_t = round(acc, 2)
-            t_start = round(max(0.0, cut_t - 0.30), 2)
-            t_dur = 0.65
+            t_start = round(max(0.0, cut_t - 0.15), 2)
+            t_dur = 1.30
+            acc += 1.00  # 1.0s bridge so the map & car are clearly readable between beats
             rtl = (idx % 2 == 1)
             from_x = w + 260 if rtl else -(w + 260)
             to_x = -(w + 260) if rtl else w + 260
@@ -322,7 +329,7 @@ def _build_mashup_html(
             trans_html.append(
                 f'  <div id="{tid}" class="clip map-wipe-layer" data-start="{t_start}" data-duration="{t_dur}" data-track-kind="graphics" data-layout-allow-overlap="true">\n'
                 f'    <div id="{tid}-curtain" class="map-wipe-curtain">\n'
-                f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.94;">\n'
+                f'      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.96;">\n'
                 f'        <defs><linearGradient id="mg{idx}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#023047"/><stop offset="50%" stop-color="#0077b6"/><stop offset="100%" stop-color="#ffb703"/></linearGradient></defs>\n'
                 f'        <rect width="1920" height="1080" fill="url(#mg{idx})"/>\n'
                 f'        <g stroke="rgba(255,255,255,0.16)" stroke-width="2" fill="none">\n'
@@ -337,7 +344,7 @@ def _build_mashup_html(
                 f'        <path d="M-80,580 Q480,430 960,540 T2000,500" fill="none" stroke="#ffd166" stroke-width="14" stroke-dasharray="36 22" stroke-linecap="round"/>\n'
                 f'      </svg>\n'
                 f'      <div id="{tid}-car" class="map-car-wrap">\n'
-                f'        <svg viewBox="0 0 220 110" width="240" height="120">\n'
+                f'        <svg viewBox="0 0 220 110" width="260" height="130">\n'
                 f'          <g{car_flip}>\n'
                 f'            <ellipse cx="110" cy="96" rx="88" ry="10" fill="rgba(0,0,0,0.45)"/>\n'
                 f'            <path d="M24,68 L36,36 Q44,24 62,24 L132,24 Q148,24 162,40 L194,50 Q208,54 208,68 L208,82 L18,82 Z" fill="#ffbe0b" stroke="#ffffff" stroke-width="5"/>\n'
@@ -350,8 +357,12 @@ def _build_mashup_html(
                 f'    </div>\n'
                 f'  </div>'
             )
+            car_from_x = 820 if rtl else -820
+            car_to_x = -820 if rtl else 820
             tweens_js.append(
-                f'  tl.fromTo("#{tid}-curtain", {{ x: {from_x} }}, {{ x: {to_x}, duration: {t_dur}, ease: "power2.inOut" }}, {t_start});'
+                f'  tl.fromTo("#{tid}-curtain", {{ x: {from_x} }}, {{ x: 0, duration: 0.25, ease: "power2.out" }}, {t_start});\n'
+                f'  tl.fromTo("#{tid}-car", {{ x: {car_from_x}, y: 24 }}, {{ x: {car_to_x}, y: -18, duration: 1.10, ease: "power1.inOut" }}, {round(t_start + 0.10, 2)});\n'
+                f'  tl.to("#{tid}-curtain", {{ x: {to_x}, duration: 0.25, ease: "power2.in" }}, {round(t_start + 1.05, 2)});'
             )
         is_port_vid = v["aspect"] == "portrait"
 
@@ -457,7 +468,7 @@ def _build_mashup_html(
         fin_cut_html += f'    <div id="fin-c2" class="fg-cutout" style="right:20px; bottom:{b_px}px; width:380px; height:430px;"><img src="assets/cutouts/{fin_c2}" alt="c2" /></div>\n'
 
     audio_tag = (
-        '  <audio id="bgm-werq" class="clip" data-start="0" data-duration="30" src="assets/audio/werq.mp3" data-volume="0.95" data-fade-out="1.2"></audio>'
+        f'  <audio id="bgm-werq" class="clip" data-start="0" data-duration="{total_dur_sec}" src="assets/audio/werq.mp3" data-volume="0.95" data-fade-out="1.2"></audio>'
         if has_audio
         else ""
     )
@@ -509,12 +520,12 @@ def _build_mashup_html(
 </style>
 </head>
 <body>
-<div id="scene" data-composition-id="{comp_id}" data-duration="30" data-width="{w}" data-height="{h}" data-fps="30" data-layout-allow-overlap="true">
+<div id="scene" data-composition-id="{comp_id}" data-duration="{total_dur_sec}" data-width="{w}" data-height="{h}" data-fps="30" data-layout-allow-overlap="true">
   <div class="rich-bg"></div>
 {audio_tag}
 {chr(10).join(beats_html)}
 {chr(10).join(trans_html)}
-  <div id="finale-layer" class="clip" data-start="27.2" data-duration="2.8" data-track-kind="graphics" data-layout-allow-overlap="true">
+  <div id="finale-layer" class="clip" data-start="{round(total_dur_sec - 3.2, 2)}" data-duration="3.2" data-track-kind="graphics" data-layout-allow-overlap="true">
     <div class="finale-bg"></div>
     <div id="comic-rays" class="comic-rays"></div>
     <div id="finale-card" class="finale-card">
@@ -530,9 +541,9 @@ def _build_mashup_html(
   window.__timelines = window.__timelines || {{}};
   const tl = gsap.timeline({{ paused: true }});
 {chr(10).join(tweens_js)}
-  tl.to("#comic-rays", {{ rotation: 28, duration: 2.8, ease: "none" }}, 27.2);
-  tl.from("#finale-card", {{ scale: 0.65, opacity: 0, duration: 0.45, ease: "back.out(1.7)" }}, 27.25);
-  tl.set({{}}, {{}}, 30.0);
+  tl.to("#comic-rays", {{ rotation: 28, duration: 3.2, ease: "none" }}, {round(total_dur_sec - 3.2, 2)});
+  tl.from("#finale-card", {{ scale: 0.65, opacity: 0, duration: 0.45, ease: "back.out(1.7)" }}, {round(total_dur_sec - 3.15, 2)});
+  tl.set({{}}, {{}}, {total_dur_sec});
   window.__timelines["{comp_id}"] = tl;
 </script>
 </body>
