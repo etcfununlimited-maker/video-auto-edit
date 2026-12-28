@@ -165,9 +165,9 @@ def _make_sticker_cutout(src_jpg: Path, dst_png: Path, border_px: int = 12) -> b
 
 
 def _pick_music_file() -> Optional[Path]:
-    werq = MUSIC_DIR / "Werq.mp3"
-    if werq.exists():
-        return werq
+    preferred = MUSIC_DIR / "Silent_Partner_-_Open_Highway.mp3"
+    if preferred.exists():
+        return preferred
     for ext in ("*.mp3", "*.wav"):
         found = sorted(MUSIC_DIR.glob(ext))
         if found:
@@ -639,7 +639,7 @@ def _build_mashup_html(
         fin_cut_html += f'    <div id="fin-c2" class="fg-cutout" style="right:20px; bottom:{b_px}px; width:380px; height:430px;"><img src="assets/cutouts/{fin_c2}" alt="c2" /></div>\n'
 
     audio_tag = (
-        f'  <audio id="bgm-werq" class="clip" data-start="0" data-duration="{total_dur_sec}" src="assets/audio/werq.mp3" data-volume="0.95" data-fade-out="1.2"></audio>'
+        f'  <audio id="bgm-main" class="clip" data-start="0" data-duration="{total_dur_sec}" src="assets/audio/bgm.mp3" data-volume="0.95" data-fade-out="1.2"></audio>'
         if has_audio
         else ""
     )
@@ -764,11 +764,11 @@ def build_hyperframes_mashup_30s(
             shutil.copy2(fc, assets / "fonts" / "Impact.ttf")
             break
 
-    # Copy Werq.mp3
+    # Copy safe YouTube Audio Library music track (no Content ID claims)
     music_src = _pick_music_file()
     has_audio = False
     if music_src and music_src.exists():
-        shutil.copy2(music_src, assets / "audio" / "werq.mp3")
+        shutil.copy2(music_src, assets / "audio" / "bgm.mp3")
         has_audio = True
 
     # Convert up to 34 current vlog photos (upright + vibrant color boost)
@@ -923,5 +923,5 @@ def build_hyperframes_mashup_30s(
         "total_duration": target_duration,
         "beat_count": len(beats),
         "beats": beats,
-        "music_track": music_src.name if music_src else "Werq.mp3",
+        "music_track": music_src.name if music_src else "Silent_Partner_-_Open_Highway.mp3",
     }
