@@ -124,8 +124,7 @@ def compute_speech_gate_spans(
         if le > ls:
             local_words.append((ls, le))
 
-    if not local_words:
-        return ("MUTE_ALL", [])
+    # Even if local_words is empty, continue to fast PCM vocal-dB spike check below
 
     # Fast single-pass 16 kHz PCM RMS check per word window
     sr = 16000
@@ -149,6 +148,41 @@ def compute_speech_gate_spans(
             if i1 > i0 and float(np.sqrt(np.mean(audio[i0:i1] ** 2))) < rms_thresh:
                 continue
         kept.append((max(0.0, ls - pad_sec), min(dur, le + post_pad_sec)))
+
+    # Hybrid fallback: catch un-transcribed Hindi/soft vocal dB spikes above clip noise floor
+    if audio is not None and len(audio) >= 1600:
+        win, hop = 1600, 800
+        sp_dbs = []
+        f0_pks = []
+        freqs = np.fft.rfftfreq(win, 1.0 / sr)
+        hann = np.hanning(win)
+        sp_mask = (freqs >= 280) & (freqs <= 3400)
+        for i in range(0, len(audio) - win + 1, hop):
+            seg = audio[i:i + win]
+            spec = np.abs(np.fft.rfft(seg * hann))
+            sp_rms = float(np.sqrt(np.mean(spec[sp_mask] ** 2))) + 1e-9
+            sp_dbs.append(20.0 * np.log10(sp_rms))
+            sub = seg[544:1056] - float(np.mean(seg[544:1056]))
+            ac = np.correlate(sub, sub, mode="full")[511:]
+            pk = float(np.max(ac[53:214])) / float(ac[0]) if ac[0] > 1e-8 else 0.0
+            f0_pks.append(pk)
+        if sp_dbs:
+            sp_arr = np.array(sp_dbs)
+            sp_floor = float(np.percentile(sp_arr, 25))
+            spike_ts = [
+                idx * 0.05
+                for idx in range(len(sp_arr))
+                if (sp_arr[idx] - sp_floor >= 6.0) and (f0_pks[idx] >= 0.36)
+            ]
+            spike_spans = []
+            for t in spike_ts:
+                if spike_spans and t <= spike_spans[-1][1] + 0.60:
+                    spike_spans[-1][1] = t + 0.10
+                else:
+                    spike_spans.append([t, t + 0.10])
+            for s_sp, e_sp in spike_spans:
+                if e_sp - s_sp >= 0.25:
+                    kept.append((max(0.0, s_sp - pad_sec), min(dur, e_sp + post_pad_sec)))
 
     if not kept:
         return ("MUTE_ALL", [])
