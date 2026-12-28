@@ -1,0 +1,48 @@
+# Learning: Near-Field Speech Gating vs. Ambient / Street Noise Muting (`A1`)
+
+**Recorded:** `12/28 11:08 P.M. IST`  
+**Reference Project:** `Untitled_LINKED.prproj` (`158` `A1` clips analyzed; `116` resolved to local raw media)  
+**Example Clip:** `IMG_2972.MOV` (dense, flat-envelope street/ambient noise on `A1` that must be muted)
+
+---
+
+## 1. Core Editorial Rule (Permanent for All Future Vlogs)
+
+1. **Keep `A1` Audio ONLY for Near-Field Speech:**
+   - **Anirban** (male, dominant F0 `< 168 Hz`, boosted `+30%` / `-11.7 LUFS` / `1.30x`)
+   - **Aditi** (female, dominant F0 `>= 168 Hz`, baseline `-14.0 LUFS` / `1.00x`)
+   - **Other Prominent Person Close to the Mic** (clear near-field dialogue/interview with high SNR & syllabic modulation)
+2. **Mute `A1` Audio (`0.00x` / `-inf dB`) for All Ambient & Street Noise:**
+   - Mute **entire clips** that contain only street noise, traffic, engine hum, wind, temple bells/crowd chatter, or distant unintelligible voices.
+   - Mute **sub-clip segments within the SAME clip** immediately after Anirban, Aditi, or a prominent speaker finishes speaking (do **not** leave `A1` unmuted for trailing ambient/street noise at the end or in long pauses inside a clip).
+3. **Smooth Gate Edges:**
+   - Apply a short `120–150 ms` fade-out / fade-in (`volume` keyframes or sub-clip razor + crossfade) around speech boundaries so muting never clicks or chops off the last syllable.
+
+---
+
+## 2. Why Current `voice_leveler.py` Missed This (Gap Identified)
+
+- `backend/pipeline/voice_leveler.py` currently returns `("female_aditi", -14.0, 1.00)` whenever `f0 == 0.0` (non-speech), leaving pure ambient/street-noise clips at **full `1.00x` volume**.
+- It only inspects the **first `12.0s`** at the **clip level** and does not emit **sub-clip mute keyframes / spans** for non-speech tails after a speaker finishes.
+- **Flat-Envelope Street Noise Trap (`IMG_2972.MOV`):** Steady engine/traffic/horn noise can still produce harmonic autocorrelation peaks (`91.8%` F0 hits in a naive detector). Near-field speech must also pass:
+  1. **Syllabic Modulation / Crest Check:** Near-field speech has strong dynamic range (`p90 - p10 >= 10 dB` RMS envelope spread), whereas steady street/engine noise (`IMG_2972.MOV`) has a flat, compressed noise floor.
+  2. **Whisper / Silero-VAD Speech Probability:** Require actual transcribed speech tokens (Whisper word timestamps) or Silero VAD speech probability `>= 0.55` before keeping `A1` unmuted.
+
+---
+
+## 3. Audit Summary of `Untitled_LINKED.prproj` (`116` Resolved `A1` Clips)
+
+| Category | Count | Meaning & Action |
+| :--- | :---: | :--- |
+| **`MUTE_ALL`** (`< 12%` vocal activity) | **27** | Pure ambient/street/crowd noise (`IMG_2982.MOV`, `IMG_2998.MOV`, `IMG_3016.MOV`, `IMG_3022.MOV`, `IMG_3031.MOV`, `IMG_3034.MOV`, `IMG_E3039.MOV`, `IMG_3042.MOV`, `IMG_3043.MOV`, `IMG_3045.MOV`, `IMG_3047.MOV`, `IMG_3048.MOV`, etc.) → **Mute 100% of `A1`**. |
+| **`KEEP_PARTIAL_MUTE_TAIL`** (`12–80%` speech) | **59** | Contains real speech **plus** ambient/street-noise tails or gaps (e.g., `IMG_2956.MOV`: keep `0.0–3.7s`, mute `3.7–5.57s`; `IMG_2973.MOV`, `IMG_2976.MOV`, `IMG_2978.MOV`, `IMG_2980.MOV`, `IMG_2981.MOV`, `IMG_2995.MOV`, `IMG_3010.MOV`, `20261213_132741.mp4`) → **Keep speech spans, mute trailing/gap ambient noise via `A1` volume keyframes**. |
+| **`KEEP_FULL`** (`>= 80%` harmonic activity) | **30** | Mostly continuous speech, **except** steady harmonic street/engine noise like `IMG_2972.MOV` (`72.5s–82.3s`) which must be filtered out using the **Syllabic Modulation + Whisper/Silero-VAD** check above. |
+
+---
+
+## 4. Planned Implementation Spec for `V5_PRO` Pipeline
+
+1. **Upgrade `voice_leveler.py` & `xml_exporter.py`:**
+   - Cross-check each `A1` clip against Whisper word timestamps (`transcriber.py`) + Silero VAD + RMS envelope spread.
+   - If no near-field speech words/VAD spans exist → set `A1` volume to `0.0` (`MUTE_ALL`).
+   - If speech spans exist (`[s_i, e_i]`) inside a longer clip → emit Premiere Pro `<effect>` volume keyframes (`0.0` outside `[s_i - 0.15s, e_i + 0.15s]`, `1.00x`/`1.30x` inside speech spans) so non-speech tails immediately after Anirban/Aditi speak are automatically muted.
