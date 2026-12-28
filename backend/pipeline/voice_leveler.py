@@ -86,6 +86,45 @@ def load_cached_transcript_words(media_path: str) -> list[dict] | None:
     return None
 
 
+def detect_facing_camera_speaker(media_path: str, in_sec: float, out_sec: float) -> bool:
+    """
+    Uses YuNet frontal-face + eye/nose symmetry pose check at the midpoint of [in_sec, out_sec]
+    to detect if a person is speaking directly facing the camera.
+    """
+    try:
+        import cv2
+        from pathlib import Path
+        yunet = Path(__file__).resolve().parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
+        if not yunet.exists():
+            return False
+        t_mid = max(0.0, float(in_sec) + (float(out_sec) - float(in_sec)) * 0.45)
+        cap = cv2.VideoCapture(str(media_path))
+        cap.set(cv2.CAP_PROP_POS_MSEC, t_mid * 1000.0)
+        ok, frame = cap.read()
+        cap.release()
+        if not ok or frame is None:
+            return False
+        h, w = frame.shape[:2]
+        scale = 480.0 / max(w, h)
+        small = cv2.resize(frame, (int(w * scale), int(h * scale)))
+        sh, sw = small.shape[:2]
+        det = cv2.FaceDetectorYN.create(str(yunet), "", (sw, sh), 0.65, 0.3, 50)
+        _, faces = det.detect(small)
+        if faces is None:
+            return False
+        for f in faces:
+            fw = float(f[2])
+            re_x, le_x, nose_x, conf = float(f[4]), float(f[6]), float(f[8]), float(f[14])
+            eye_span = abs(le_x - re_x)
+            if eye_span > 4.0 and (fw / sw) >= 0.065:
+                nose_ratio = (nose_x - min(re_x, le_x)) / eye_span
+                if 0.22 <= nose_ratio <= 0.78 and conf >= 0.72:
+                    return True
+        return False
+    except Exception:
+        return False
+
+
 def compute_speech_gate_spans(
     media_path: str,
     in_sec: float,
@@ -150,6 +189,10 @@ def compute_speech_gate_spans(
         kept.append((max(0.0, ls - pad_sec), min(dur, le + post_pad_sec)))
 
     # Hybrid fallback: catch un-transcribed Hindi/soft vocal dB spikes above clip noise floor
+    # If YuNet confirms a person is directly facing the camera, use a slightly more sensitive +4.5 dB threshold.
+    is_facing_cam = detect_facing_camera_speaker(media_path, in_sec, out_sec)
+    db_rise_req = 4.5 if is_facing_cam else 6.0
+    f0_req = 0.34 if is_facing_cam else 0.36
     if audio is not None and len(audio) >= 1600:
         win, hop = 1600, 800
         sp_dbs = []
@@ -172,7 +215,7 @@ def compute_speech_gate_spans(
             spike_ts = [
                 idx * 0.05
                 for idx in range(len(sp_arr))
-                if (sp_arr[idx] - sp_floor >= 6.0) and (f0_pks[idx] >= 0.36)
+                if (sp_arr[idx] - sp_floor >= db_rise_req) and (f0_pks[idx] >= f0_req)
             ]
             spike_spans = []
             for t in spike_ts:

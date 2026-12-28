@@ -43,7 +43,9 @@
 
 ## 4. Planned Implementation Spec for `V5_PRO` Pipeline
 
-1. **Upgrade `voice_leveler.py` & `xml_exporter.py`:**
-   - Cross-check each `A1` clip against Whisper word timestamps (`transcriber.py`) + Silero VAD + RMS envelope spread.
-   - If no near-field speech words/VAD spans exist → set `A1` volume to `0.0` (`MUTE_ALL`).
-   - If speech spans exist (`[s_i, e_i]`) inside a longer clip → emit Premiere Pro `<effect>` volume keyframes (`0.0` outside `[s_i - 0.15s, e_i + 0.15s]`, `1.00x`/`1.30x` inside speech spans) so non-speech tails immediately after Anirban/Aditi speak are automatically muted.
+1. **Upgrade `voice_leveler.py` & `xml_exporter.py` (Implemented `v5.5.6`):**
+   - Cross-check each `A1` clip using **4 combined signals**:
+     1. **Transcription-Based (`transcriber.py` cached Whisper words + RMS check)**
+     2. **Close-to-Mic Vocal dB Rise (`>= +6.0 dB` speech-band `280–3400 Hz` rise + F0 harmonicity `>= 0.36`)**
+     3. **YuNet Frontal-Face / Pose Detection (`detect_facing_camera_speaker`, lowers spike threshold to `+4.5 dB` when facing camera)**
+     4. **`1.0` Second Post-Speech Unmute Tail (`post_pad_sec = 1.00s`)** so trailing vocals are never cut off midway.
