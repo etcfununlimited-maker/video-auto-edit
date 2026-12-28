@@ -1274,10 +1274,25 @@ def export_premiere_fcp_xml(
         # Roadside/ambient noise reduction preset: Premiere Reduce Noise 5.0, Rumble 3.0
         denoise_pct = float(c.get("noise_suppression", 80))
         has_a1_link = (not is_photo and not bool(c.get("is_collage", False)) and not bool(c.get("v1_only", False)))
-        if has_a1_link and not is_muted and c.get("volume") is None:
-            from backend.pipeline.voice_leveler import get_speaker_loudness_target
-            _, _, spk_vol = get_speaker_loudness_target(str(c.get("original_path") or p_obj))
-            vol_pct = round(spk_vol * 100.0, 1)
+        speech_spans = None
+        if has_a1_link and not is_muted:
+            from backend.pipeline.voice_leveler import compute_speech_gate_spans, get_speaker_loudness_target
+            src_media = str(c.get("original_path") or p_obj)
+            gate_status, gate_spans = compute_speech_gate_spans(
+                src_media, in_frame / float(fps), out_frame / float(fps)
+            )
+            if gate_status == "MUTE_ALL":
+                is_muted = True
+                vol_pct = 0.0
+            elif gate_status == "GATED_PARTIAL":
+                speech_spans = gate_spans
+            if not is_muted and c.get("volume") is None:
+                _, _, spk_vol = get_speaker_loudness_target(src_media)
+                if spk_vol <= 0.0:
+                    is_muted = True
+                    vol_pct = 0.0
+                else:
+                    vol_pct = round(spk_vol * 100.0, 1)
         if has_a1_link:
             a1_counter += 1
             a1_idx = a1_counter
@@ -1310,6 +1325,7 @@ def export_premiere_fcp_xml(
             "v1_only": bool(c.get("v1_only", False)),
             "is_video_collage": is_vcollage,
             "label_name": label_name,
+            "speech_spans": speech_spans,
         })
 
         clipitem = ET.SubElement(track_v1, "clipitem", id=clip_id_v)
@@ -1792,6 +1808,25 @@ def export_premiere_fcp_xml(
         ET.SubElement(param_vol, "valuemin").text = "0"
         ET.SubElement(param_vol, "valuemax").text = "3.98109"
         ET.SubElement(param_vol, "value").text = str(vol_scalar)
+        if not rec["muted"] and rec.get("speech_spans"):
+            # Emit sub-clip FCP7 XML keyframes so non-speech ambient tails/gaps are muted
+            fade_f = max(1, int(round(0.15 * float(fps))))
+            kf_pts = []
+            for s_sec, e_sec in rec["speech_spans"]:
+                sf = rec["in_frame"] + int(round(s_sec * float(fps)))
+                ef = rec["in_frame"] + int(round(e_sec * float(fps)))
+                if sf > rec["in_frame"] + 2:
+                    kf_pts.append((max(rec["in_frame"], sf - fade_f), 0.0))
+                    kf_pts.append((sf, vol_scalar))
+                else:
+                    kf_pts.append((rec["in_frame"], vol_scalar))
+                if ef < rec["out_frame"] - 2:
+                    kf_pts.append((max(sf, ef - fade_f), vol_scalar))
+                    kf_pts.append((ef, 0.0))
+            for kf_when, kf_val in kf_pts:
+                kf_el = ET.SubElement(param_vol, "keyframe")
+                ET.SubElement(kf_el, "when").text = str(kf_when)
+                ET.SubElement(kf_el, "value").text = str(round(kf_val, 3))
 
     # --- AUDIO TRACK 2 (A2 Soundtrack Bed with Dynamic Auto-Ducking) ---
     music_p = RAW_INPUT_DIR / "MUSIC" / music_track_name

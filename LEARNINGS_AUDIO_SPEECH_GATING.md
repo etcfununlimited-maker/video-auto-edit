@@ -15,8 +15,9 @@
 2. **Mute `A1` Audio (`0.00x` / `-inf dB`) for All Ambient & Street Noise:**
    - Mute **entire clips** that contain only street noise, traffic, engine hum, wind, temple bells/crowd chatter, or distant unintelligible voices.
    - Mute **sub-clip segments within the SAME clip** immediately after Anirban, Aditi, or a prominent speaker finishes speaking (do **not** leave `A1` unmuted for trailing ambient/street noise at the end or in long pauses inside a clip).
-3. **Smooth Gate Edges:**
-   - Apply a short `120–150 ms` fade-out / fade-in (`volume` keyframes or sub-clip razor + crossfade) around speech boundaries so muting never clicks or chops off the last syllable.
+3. **Smooth Gate Edges & 1.0s Post-Speech Tail:**
+   - Leave **`1.0 second` (`post_pad_sec = 1.00s`)** unmuted after every spoken timestamp so trailing syllables/vocals are never cut off midway.
+   - Apply a short `120–150 ms` fade-out / fade-in (`volume` keyframes) around speech boundaries so muting never clicks.
 
 ---
 
