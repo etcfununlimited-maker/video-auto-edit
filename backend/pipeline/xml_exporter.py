@@ -1751,82 +1751,88 @@ def export_premiere_fcp_xml(
         if rec.get("is_photo") or rec.get("is_collage") or rec.get("v1_only"):
             continue  # Still images, Collages, and V1-only silent B-roll have NO voice dialogue audio streams; skip Track A1 clipitem
 
-        clipitem = ET.SubElement(track_a1, "clipitem", id=rec["clip_id_a"])
-        ET.SubElement(clipitem, "masterclipid").text = rec["master_id"]
-        ET.SubElement(clipitem, "name").text = f"Voice: {rec['p_obj'].name}"
-        ET.SubElement(clipitem, "enabled").text = "FALSE" if rec["muted"] else "TRUE"
-        ET.SubElement(clipitem, "duration").text = str(rec["dur_frame"])
-        if rec.get("label_name"):
-            lbl_a = ET.SubElement(clipitem, "labels")
-            ET.SubElement(lbl_a, "label2").text = rec["label_name"]
-
-        ci_rate = ET.SubElement(clipitem, "rate")
-        ET.SubElement(ci_rate, "timebase").text = str(fps)
-        ET.SubElement(ci_rate, "ntsc").text = "FALSE"
-
-        ET.SubElement(clipitem, "start").text = str(rec["start_frame"])
-        ET.SubElement(clipitem, "end").text = str(rec["end_frame"])
-        ET.SubElement(clipitem, "in").text = str(rec["in_frame"])
-        ET.SubElement(clipitem, "out").text = str(rec["out_frame"])
-
-        # Reference existing file
-        file_el = ET.SubElement(clipitem, "file", id=rec["file_id"])
-
-        # Source track mapping
-        st = ET.SubElement(clipitem, "sourcetrack")
-        ET.SubElement(st, "mediatype").text = "audio"
-        ET.SubElement(st, "trackindex").text = "1"
-
-        # Links (Voice audio clip linked to Video clip)
-        l_v = ET.SubElement(clipitem, "link")
-        ET.SubElement(l_v, "linkclipref").text = rec["clip_id_v"]
-        ET.SubElement(l_v, "mediatype").text = "video"
-        ET.SubElement(l_v, "trackindex").text = "1"
-        ET.SubElement(l_v, "clipindex").text = str(rec["idx"])
-
-        l_a = ET.SubElement(clipitem, "link")
-        ET.SubElement(l_a, "linkclipref").text = rec["clip_id_a"]
-        ET.SubElement(l_a, "mediatype").text = "audio"
-        ET.SubElement(l_a, "trackindex").text = "1"
-        ET.SubElement(l_a, "clipindex").text = str(rec["a1_idx"])
-        ET.SubElement(l_a, "groupindex").text = "1"
-
-        # Note: Premiere Pro's FCP7 XML importer does not support custom <effectid>denoise</effectid>
-        # filters (emits "Effect <DeNoise> not translated"). Noise reduction is applied in Studio Mix / Essential Sound.
-
-        # Dialogue Clip Volume = 0.0 dB unity (1.0), matching Podcast Voice preset
         vol_scalar = 0.0 if rec["muted"] else round(1.0 * (rec["volume"] / 100.0), 3)
-        f_vol = ET.SubElement(clipitem, "filter")
-        eff_vol = ET.SubElement(f_vol, "effect")
-        ET.SubElement(eff_vol, "name").text = "Audio Levels"
-        ET.SubElement(eff_vol, "effectid").text = "audiolevels"
-        ET.SubElement(eff_vol, "effecttype").text = "audio"
-        ET.SubElement(eff_vol, "mediatype").text = "audio"
-        param_vol = ET.SubElement(eff_vol, "parameter")
-        ET.SubElement(param_vol, "parameterid").text = "level"
-        ET.SubElement(param_vol, "name").text = "Level"
-        ET.SubElement(param_vol, "valuemin").text = "0"
-        ET.SubElement(param_vol, "valuemax").text = "3.98109"
-        ET.SubElement(param_vol, "value").text = str(vol_scalar)
-        if not rec["muted"] and rec.get("speech_spans"):
-            # Emit sub-clip FCP7 XML keyframes so non-speech ambient tails/gaps are muted
-            fade_f = max(1, int(round(0.15 * float(fps))))
-            kf_pts = []
-            for s_sec, e_sec in rec["speech_spans"]:
-                sf = rec["in_frame"] + int(round(s_sec * float(fps)))
-                ef = rec["in_frame"] + int(round(e_sec * float(fps)))
-                if sf > rec["in_frame"] + 2:
-                    kf_pts.append((max(rec["in_frame"], sf - fade_f), 0.0))
-                    kf_pts.append((sf, vol_scalar))
-                else:
-                    kf_pts.append((rec["in_frame"], vol_scalar))
-                if ef < rec["out_frame"] - 2:
-                    kf_pts.append((max(sf, ef - fade_f), vol_scalar))
-                    kf_pts.append((ef, 0.0))
-            for kf_when, kf_val in kf_pts:
-                kf_el = ET.SubElement(param_vol, "keyframe")
-                ET.SubElement(kf_el, "when").text = str(kf_when)
-                ET.SubElement(kf_el, "value").text = str(round(kf_val, 3))
+        dur_sec = max(0.1, (rec["end_frame"] - rec["start_frame"]) / float(fps))
+        spans = rec.get("speech_spans") if (not rec["muted"] and rec.get("speech_spans")) else None
+
+        # Build razor-split sub-segments [(s_sec, e_sec, is_speech)] with NO keyframes for 1-drag override
+        sub_segs = []
+        if spans:
+            cursor = 0.0
+            for s_sec, e_sec in spans:
+                s_c = max(cursor, min(dur_sec, float(s_sec)))
+                e_c = max(s_c, min(dur_sec, float(e_sec)))
+                if s_c - cursor >= 0.15:
+                    sub_segs.append((cursor, s_c, False))
+                if e_c - s_c >= 0.15:
+                    sub_segs.append((s_c, e_c, True))
+                cursor = max(cursor, e_c)
+            if dur_sec - cursor >= 0.15:
+                sub_segs.append((cursor, dur_sec, False))
+        if not sub_segs:
+            sub_segs = [(0.0, dur_sec, not rec["muted"])]
+
+        for seg_idx, (s_sec, e_sec, is_sp) in enumerate(sub_segs):
+            seg_st = rec["start_frame"] + int(round(s_sec * float(fps)))
+            seg_en = rec["start_frame"] + int(round(e_sec * float(fps))) if seg_idx < len(sub_segs) - 1 else rec["end_frame"]
+            seg_in = rec["in_frame"] + int(round(s_sec * float(fps)))
+            seg_out = rec["in_frame"] + int(round(e_sec * float(fps))) if seg_idx < len(sub_segs) - 1 else rec["out_frame"]
+            if seg_en <= seg_st:
+                continue
+
+            cid = rec["clip_id_a"] if seg_idx == 0 else f"{rec['clip_id_a']}_seg{seg_idx}"
+            clipitem = ET.SubElement(track_a1, "clipitem", id=cid)
+            ET.SubElement(clipitem, "masterclipid").text = rec["master_id"]
+            ET.SubElement(clipitem, "name").text = f"Voice: {rec['p_obj'].name}"
+            ET.SubElement(clipitem, "enabled").text = "TRUE"
+            ET.SubElement(clipitem, "duration").text = str(rec["dur_frame"])
+            if rec.get("label_name"):
+                lbl_a = ET.SubElement(clipitem, "labels")
+                ET.SubElement(lbl_a, "label2").text = rec["label_name"]
+
+            ci_rate = ET.SubElement(clipitem, "rate")
+            ET.SubElement(ci_rate, "timebase").text = str(fps)
+            ET.SubElement(ci_rate, "ntsc").text = "FALSE"
+
+            ET.SubElement(clipitem, "start").text = str(seg_st)
+            ET.SubElement(clipitem, "end").text = str(seg_en)
+            ET.SubElement(clipitem, "in").text = str(seg_in)
+            ET.SubElement(clipitem, "out").text = str(seg_out)
+
+            file_el = ET.SubElement(clipitem, "file", id=rec["file_id"])
+
+            st = ET.SubElement(clipitem, "sourcetrack")
+            ET.SubElement(st, "mediatype").text = "audio"
+            ET.SubElement(st, "trackindex").text = "1"
+
+            if seg_idx == 0:
+                l_v = ET.SubElement(clipitem, "link")
+                ET.SubElement(l_v, "linkclipref").text = rec["clip_id_v"]
+                ET.SubElement(l_v, "mediatype").text = "video"
+                ET.SubElement(l_v, "trackindex").text = "1"
+                ET.SubElement(l_v, "clipindex").text = str(rec["idx"])
+
+                l_a = ET.SubElement(clipitem, "link")
+                ET.SubElement(l_a, "linkclipref").text = rec["clip_id_a"]
+                ET.SubElement(l_a, "mediatype").text = "audio"
+                ET.SubElement(l_a, "trackindex").text = "1"
+                ET.SubElement(l_a, "clipindex").text = str(rec["a1_idx"])
+                ET.SubElement(l_a, "groupindex").text = "1"
+
+            # Flat Audio Levels (0.0 for ambient, vol_scalar for speech) with NO keyframes
+            seg_vol = vol_scalar if is_sp else 0.0
+            f_vol = ET.SubElement(clipitem, "filter")
+            eff_vol = ET.SubElement(f_vol, "effect")
+            ET.SubElement(eff_vol, "name").text = "Audio Levels"
+            ET.SubElement(eff_vol, "effectid").text = "audiolevels"
+            ET.SubElement(eff_vol, "effecttype").text = "audio"
+            ET.SubElement(eff_vol, "mediatype").text = "audio"
+            param_vol = ET.SubElement(eff_vol, "parameter")
+            ET.SubElement(param_vol, "parameterid").text = "level"
+            ET.SubElement(param_vol, "name").text = "Level"
+            ET.SubElement(param_vol, "valuemin").text = "0"
+            ET.SubElement(param_vol, "valuemax").text = "3.98109"
+            ET.SubElement(param_vol, "value").text = str(seg_vol)
 
     # --- AUDIO TRACK 2 (A2 Soundtrack Bed with Dynamic Auto-Ducking) ---
     music_p = RAW_INPUT_DIR / "MUSIC" / music_track_name
