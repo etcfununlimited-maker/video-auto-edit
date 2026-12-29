@@ -499,8 +499,21 @@ def generate_youtube_publish_pack(
 
     thumbnails = _render_5_thumbnails(frames, hook_top=hook_top, hook_sub=hook_sub, location_badge=loc_badge)
 
+    chapter_cards: list[dict] = []
+    try:
+        from backend.pipeline.chapter_cards import generate_dynamic_chapter_cards
+        chapter_cards = generate_dynamic_chapter_cards(
+            frames=frames,
+            lower_thirds=eff_lts,
+            locations=locations,
+            out_dir=FINAL_EXPORT_DIR / "CHAPTER_CARDS",
+        )
+    except Exception as ex:
+        print(f"[youtube_pack] Dynamic chapter cards skipped: {ex}")
+
     pack = {
         "thumbnails": thumbnails,
+        "chapter_cards": chapter_cards,
         "titles": titles,
         "description": description,
         "hashtags": hashtags,
