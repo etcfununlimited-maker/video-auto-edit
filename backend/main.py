@@ -1619,12 +1619,23 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
 @app.get("/api/youtube-pack")
 async def get_youtube_pack():
     """Returns the latest generated YouTube Publish Pack (5 thumbnails, 5 titles, description, hashtags)."""
+    pack = None
     if current_project.get("youtube_pack"):
-        return current_project["youtube_pack"]
-    pack_json = FINAL_EXPORT_DIR / "YOUTUBE_PUBLISH_PACK.json"
-    if pack_json.exists():
-        return json.loads(pack_json.read_text(encoding="utf-8"))
-    return {"thumbnails": [], "titles": [], "description": "", "hashtags": ""}
+        pack = dict(current_project["youtube_pack"])
+    else:
+        pack_json = FINAL_EXPORT_DIR / "YOUTUBE_PUBLISH_PACK.json"
+        if pack_json.exists():
+            pack = json.loads(pack_json.read_text(encoding="utf-8"))
+    if pack:
+        for t in pack.get("thumbnails", []):
+            if "url" not in t and t.get("filename"):
+                t["url"] = f"/media_final/THUMBNAIL_CHOICES/{t['filename']}"
+        if not pack.get("youtube_tags") and pack.get("comma_separated_hashtags"):
+            pack["youtube_tags"] = pack["comma_separated_hashtags"]
+        if not pack.get("hashtags"):
+            pack["hashtags"] = "#FullOnThrottle #ForbesganjToVaranasi #VaranasiRoadtrip #KashiVishwanath #NH27 #NH31 #BiharToVaranasi #IndianRoadtrip #BanarasVlog #GangaBoatRide"
+        return pack
+    return {"thumbnails": [], "titles": [], "description": "", "hashtags": "", "youtube_tags": ""}
 
 class StartPipelinePayload(BaseModel):
     settings: Optional[dict] = None

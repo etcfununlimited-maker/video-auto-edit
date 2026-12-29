@@ -22,7 +22,7 @@
             </div>
             <div>
                 <h1 class="brand-title">ANIRBAN AUTOMATIONS</h1>
-                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.5.8 PREMIERE-PRO</span>
+                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.5.9 PREMIERE-PRO</span>
             </div>
         </div>
         
@@ -589,6 +589,54 @@
             <!-- Populated via JavaScript -->
         </div>
     </footer>
+
+    <!-- On-Screen YouTube Publish Pack (Copy-Paste Ready: 5 Thumbnails, Titles, Chapters Description, Hashtags) -->
+    <section id="youtube-publish-pack-panel" style="display:none; margin: 16px 24px 28px; background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%); border: 1px solid #334155; border-radius: 14px; padding: 20px; box-shadow: 0 12px 32px rgba(0,0,0,0.4);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; border-bottom:1px solid #1e293b; padding-bottom:12px;">
+            <div>
+                <h2 style="margin:0; font-size:17px; font-weight:800; color:#f8fafc; display:flex; align-items:center; gap:8px;">
+                    📺 YouTube Publish Pack <span style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:rgba(239,68,68,0.18); color:#fca5a5; border:1px solid rgba(239,68,68,0.35);">COPY-PASTE READY</span>
+                </h2>
+                <div id="yt-inline-route" style="font-size:12px; color:#94a3b8; margin-top:3px;">Thumbnails, CTR Titles, Timestamped Chapters Description & Comma-Separated Hashtags</div>
+            </div>
+            <button class="btn btn-secondary" onclick="loadYoutubePublishPackOnStartup(true)" style="font-size:12px; padding:6px 12px; border-color:#38bdf8; color:#38bdf8;">
+                🔄 Refresh Pack
+            </button>
+        </div>
+
+        <div id="yt-inline-thumbs" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:18px;"></div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+            <div>
+                <h3 style="margin:0 0 8px; font-size:13px; color:#facc15; text-transform:uppercase; letter-spacing:0.5px;">5 High-CTR Titles (1-Click Copy)</h3>
+                <div id="yt-inline-titles" style="display:flex; flex-direction:column; gap:7px;"></div>
+            </div>
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <h3 style="margin:0; font-size:13px; color:#38bdf8; text-transform:uppercase; letter-spacing:0.5px;">Description &amp; Timestamped Chapters</h3>
+                    <button onclick="copyInlineField('yt-inline-desc', 'Description & Chapters copied!')" style="background:#2563eb; color:#fff; border:none; border-radius:6px; padding:4px 12px; cursor:pointer; font-size:12px; font-weight:700;">📋 Copy Description</button>
+                </div>
+                <textarea id="yt-inline-desc" readonly style="width:100%; height:205px; background:#090d16; color:#e2e8f0; border:1px solid #273244; border-radius:8px; padding:10px; font-size:12px; line-height:1.45; resize:vertical;"></textarea>
+            </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:14px;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <h3 style="margin:0; font-size:13px; color:#f472b6; text-transform:uppercase; letter-spacing:0.5px;">Comma-Separated Hashtags / YouTube Studio Tags</h3>
+                    <button onclick="copyInlineField('yt-inline-comma-tags', 'Comma-separated hashtags copied!')" style="background:#db2777; color:#fff; border:none; border-radius:6px; padding:4px 12px; cursor:pointer; font-size:12px; font-weight:700;">📋 Copy Comma-Separated</button>
+                </div>
+                <input id="yt-inline-comma-tags" readonly style="width:100%; background:#090d16; color:#f9a8d4; border:1px solid #273244; border-radius:8px; padding:10px; font-size:12.5px;" />
+            </div>
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <h3 style="margin:0; font-size:13px; color:#4ade80; text-transform:uppercase; letter-spacing:0.5px;">Description Hashtags (#)</h3>
+                    <button onclick="copyInlineField('yt-inline-hash-tags', 'Hashtags (#) copied!')" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:4px 12px; cursor:pointer; font-size:12px; font-weight:700;">📋 Copy #Hashtags</button>
+                </div>
+                <input id="yt-inline-hash-tags" readonly style="width:100%; background:#090d16; color:#86efac; border:1px solid #273244; border-radius:8px; padding:10px; font-size:12.5px;" />
+            </div>
+        </div>
+    </section>
     </div> <!-- Close workspace-ai -->
 
     <!-- TAB 2: Premiere Pro & Instagram Studio (Full-Featured NLE Movie Editor) -->
@@ -641,6 +689,9 @@
                     </button>
                     <button class="btn btn-secondary" id="btn-export-premiere-xml" onclick="exportPremiereProXmlProject()" style="border-color:#a855f7; color:#c084fc; font-weight:700; display:inline-flex; align-items:center; gap:6px;" title="Export Apple FCP-XML Project for Premiere Pro 2024/2025/2026">
                         <i data-feather="file-text"></i> 📁 Export Premiere XML
+                    </button>
+                    <button class="btn btn-secondary" id="btn-open-yt-pack" onclick="openYoutubePublishPackFromAnywhere()" style="border-color:#ef4444; color:#fca5a5; font-weight:700; display:inline-flex; align-items:center; gap:6px;" title="View 5 YouTube Thumbnails, Titles, Chapters & Comma-Separated Hashtags">
+                        📺 YouTube Pack
                     </button>
                     <button class="btn btn-primary" style="background: linear-gradient(135deg, #ec4899, #8b5cf6); border:none;" onclick="exportTimelineSequence()" title="Export 1080p Instagram Reel">
                         <i data-feather="send"></i> Export Instagram Reel

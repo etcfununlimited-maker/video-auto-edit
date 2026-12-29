@@ -1845,6 +1845,7 @@ async function exportTimelineSequenceFast(overrideRes = null) {
                 filename: data.filename,
                 url: data.url
             });
+            if (window.loadYoutubePublishPackOnStartup) window.loadYoutubePublishPackOnStartup(false);
         } else {
             showToast("Export failed: " + (data.detail || "Error"), "error");
         }
@@ -1917,6 +1918,7 @@ async function exportPremiereProXmlProject() {
                 if (dlSrt) dlSrt.href = data.srt_url;
                 modal.classList.add("open");
             }
+            if (window.loadYoutubePublishPackOnStartup) window.loadYoutubePublishPackOnStartup(false);
         } else {
             showToast("Failed to export Premiere XML: " + (data.detail || "Error"), "error");
         }

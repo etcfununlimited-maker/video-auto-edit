@@ -3341,6 +3341,7 @@ function showStage11DecisionModal(data) {
         modal.style.display = "flex";
         if (data && data.youtube_pack && data.youtube_pack.thumbnails && data.youtube_pack.thumbnails.length) {
             window._latestYoutubePack = data.youtube_pack;
+            renderInlineYoutubePublishPack(data.youtube_pack);
             let btn = document.getElementById("stage11-yt-pack-btn");
             if (!btn) {
                 const body = modal.querySelector(".modal-body") || modal;
@@ -3588,6 +3589,7 @@ function showStage11XmlReadyModal(data) {
         modal.style.display = "flex";
         if (data.youtube_pack && data.youtube_pack.thumbnails && data.youtube_pack.thumbnails.length) {
             window._latestYoutubePack = data.youtube_pack;
+            renderInlineYoutubePublishPack(data.youtube_pack);
             let btn = document.getElementById("stage11-yt-pack-btn");
             if (!btn) {
                 const body = modal.querySelector(".modal-body") || modal;
@@ -3815,6 +3817,103 @@ window.showReaStyleGateModal = showReaStyleGateModal;
 window.submitReaStyleDecision = submitReaStyleDecision;
 window.showScarletPromptModal = showScarletPromptModal;
 window.runScarletPrompt = runScarletPrompt;
+
+// ---------------- ON-SCREEN YOUTUBE PUBLISH PACK (v5.5.9) ----------------
+function copyInlineField(elId, msg) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const val = el.value !== undefined ? el.value : el.innerText;
+    navigator.clipboard.writeText(val || "");
+    if (typeof showToast === "function") showToast(msg || "Copied!", "success");
+}
+
+function renderInlineYoutubePublishPack(pack) {
+    const panel = document.getElementById("youtube-publish-pack-panel");
+    if (!panel || !pack) return;
+    const hasThumbs = Array.isArray(pack.thumbnails) && pack.thumbnails.length > 0;
+    const hasText = Boolean(pack.description || (pack.titles && pack.titles.length));
+    if (!hasThumbs && !hasText) return;
+
+    window._latestYoutubePack = pack;
+    panel.style.display = "block";
+
+    const routeEl = document.getElementById("yt-inline-route");
+    if (routeEl && pack.route) {
+        routeEl.textContent = `Route: ${pack.route} • 5 Thumbnails, 5 CTR Titles, Timestamped Chapters & Comma-Separated Hashtags`;
+    }
+
+    const thumbsEl = document.getElementById("yt-inline-thumbs");
+    if (thumbsEl) {
+        thumbsEl.innerHTML = (pack.thumbnails || []).map((t, i) => {
+            const url = t.url || (t.filename ? `/media_final/THUMBNAIL_CHOICES/${t.filename}` : "");
+            return `
+            <div style="background:#151b28;border:1px solid #2a3448;border-radius:10px;overflow:hidden;">
+                <a href="${url}" target="_blank" title="Open full 1280x720 thumbnail">
+                    <img src="${url}?t=${Date.now()}" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" />
+                </a>
+                <div style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#e2e8f0;">
+                    <span style="font-weight:700;">#${i + 1} ${t.style || "Thumbnail"}</span>
+                    <a href="${url}" download="${t.filename || `YT_THUMB_${i + 1}.jpg`}" style="color:#38bdf8;text-decoration:none;font-weight:600;">⬇ Download</a>
+                </div>
+            </div>`;
+        }).join("");
+    }
+
+    const titlesEl = document.getElementById("yt-inline-titles");
+    if (titlesEl) {
+        titlesEl.innerHTML = (pack.titles || []).map((t, i) => `
+            <div style="display:flex;gap:8px;align-items:center;background:#090d16;padding:8px 10px;border-radius:8px;border:1px solid #273244;">
+                <span style="color:#facc15;font-weight:800;font-size:12px;">${i + 1}.</span>
+                <span style="flex:1;color:#f8fafc;font-size:12.5px;line-height:1.35;">${t}</span>
+                <button onclick="navigator.clipboard.writeText(${JSON.stringify(t)});if(typeof showToast==='function')showToast('Title #${i + 1} copied!','success')" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700;white-space:nowrap;">Copy</button>
+            </div>
+        `).join("");
+    }
+
+    const descEl = document.getElementById("yt-inline-desc");
+    if (descEl) descEl.value = pack.description || "";
+
+    const commaEl = document.getElementById("yt-inline-comma-tags");
+    if (commaEl) commaEl.value = pack.youtube_tags || pack.comma_separated_hashtags || "";
+
+    const hashEl = document.getElementById("yt-inline-hash-tags");
+    if (hashEl) hashEl.value = pack.hashtags || "";
+}
+
+async function loadYoutubePublishPackOnStartup(showFeedback = false) {
+    try {
+        const res = await fetch(`/api/youtube-pack?t=${Date.now()}`);
+        if (!res.ok) return;
+        const pack = await res.json();
+        renderInlineYoutubePublishPack(pack);
+        if (showFeedback && typeof showToast === "function") {
+            showToast("YouTube Publish Pack refreshed!", "success");
+        }
+    } catch (e) {
+        console.warn("Could not load YouTube Publish Pack:", e);
+    }
+}
+
+async function openYoutubePublishPackFromAnywhere() {
+    if (!window._latestYoutubePack) {
+        await loadYoutubePublishPackOnStartup(false);
+    }
+    if (window._latestYoutubePack) {
+        showYoutubePublishPackModal(window._latestYoutubePack);
+    } else if (typeof showToast === "function") {
+        showToast("No YouTube Publish Pack generated yet.", "warning");
+    }
+}
+
+window.copyInlineField = copyInlineField;
+window.renderInlineYoutubePublishPack = renderInlineYoutubePublishPack;
+window.loadYoutubePublishPackOnStartup = loadYoutubePublishPackOnStartup;
+window.openYoutubePublishPackFromAnywhere = openYoutubePublishPackFromAnywhere;
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadYoutubePublishPackOnStartup(false);
+});
+
 
 
 
