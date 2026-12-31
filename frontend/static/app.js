@@ -3847,13 +3847,13 @@ function renderInlineYoutubePublishPack(pack) {
         thumbsEl.innerHTML = (pack.thumbnails || []).map((t, i) => {
             const url = t.url || (t.filename ? `/media_final/THUMBNAIL_CHOICES/${t.filename}` : "");
             return `
-            <div style="background:#151b28;border:1px solid #2a3448;border-radius:10px;overflow:hidden;">
+            <div style="background:#151b28;border:1px solid #2a3448;border-radius:8px;overflow:hidden;">
                 <a href="${url}" target="_blank" title="Open full 1280x720 thumbnail">
                     <img src="${url}?t=${Date.now()}" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" />
                 </a>
-                <div style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#e2e8f0;">
-                    <span style="font-weight:700;">#${i + 1} ${t.style || "Thumbnail"}</span>
-                    <a href="${url}" download="${t.filename || `YT_THUMB_${i + 1}.jpg`}" style="color:#38bdf8;text-decoration:none;font-weight:600;">⬇ Download</a>
+                <div style="padding:5px 8px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#e2e8f0;">
+                    <span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${i + 1} ${t.style || "Thumbnail"}</span>
+                    <a href="${url}" download="${t.filename || `YT_THUMB_${i + 1}.jpg`}" style="color:#38bdf8;text-decoration:none;font-weight:600;white-space:nowrap;margin-left:6px;">⬇ Download</a>
                 </div>
             </div>`;
         }).join("");
@@ -3862,10 +3862,10 @@ function renderInlineYoutubePublishPack(pack) {
     const titlesEl = document.getElementById("yt-inline-titles");
     if (titlesEl) {
         titlesEl.innerHTML = (pack.titles || []).map((t, i) => `
-            <div style="display:flex;gap:8px;align-items:center;background:#090d16;padding:8px 10px;border-radius:8px;border:1px solid #273244;">
-                <span style="color:#facc15;font-weight:800;font-size:12px;">${i + 1}.</span>
-                <span style="flex:1;color:#f8fafc;font-size:12.5px;line-height:1.35;">${t}</span>
-                <button onclick="navigator.clipboard.writeText(${JSON.stringify(t)});if(typeof showToast==='function')showToast('Title #${i + 1} copied!','success')" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700;white-space:nowrap;">Copy</button>
+            <div style="display:flex;gap:6px;align-items:center;background:#090d16;padding:5px 8px;border-radius:7px;border:1px solid #273244;">
+                <span style="color:#facc15;font-weight:800;font-size:11.5px;">${i + 1}.</span>
+                <span style="flex:1;color:#f8fafc;font-size:11.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${t.replace(/"/g, '&quot;')}">${t}</span>
+                <button onclick="navigator.clipboard.writeText(${JSON.stringify(t)});if(typeof showToast==='function')showToast('Title #${i + 1} copied!','success')" style="background:#2563eb;color:#fff;border:none;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;">Copy</button>
             </div>
         `).join("");
     }
