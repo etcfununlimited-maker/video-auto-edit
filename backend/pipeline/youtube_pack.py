@@ -15,9 +15,10 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+RAW_INPUT_DIR = BASE_DIR / "raw_input"
 FINAL_EXPORT_DIR = BASE_DIR / "final_export"
 THUMB_DIR = FINAL_EXPORT_DIR / "THUMBNAIL_CHOICES"
 
@@ -94,15 +95,27 @@ def _draw_text_with_outline(
     draw.text(xy, text, font=font, fill=fill, stroke_width=stroke_width, stroke_fill=outline)
 
 
-def _sample_vlog_frames(video_paths: list[str], photo_paths: list[str], max_frames: int = 8) -> list[dict]:
-    """Sample sharp, diverse frames (preferring vlogger face frames + scenic frames) from current vlog."""
+def _sample_vlog_frames(video_paths: list[str], photo_paths: list[str], max_frames: int = 12) -> list[dict]:
+    """Sample sharp, diverse frames evenly across all photos & videos, prioritizing face frames."""
     frames: list[dict] = []
-    # 1. Sample from video files evenly
-    vids = [p for p in video_paths if p and Path(p).exists()]
+    # 1. Sample evenly from photos (skip tiny/empty, apply EXIF rotation)
+    valid_photos = [p for p in (photo_paths or []) if p and Path(p).exists()]
+    if valid_photos:
+        step = max(1, len(valid_photos) // max_frames)
+        for pp in valid_photos[::step][:max_frames]:
+            try:
+                pil = ImageOps.exif_transpose(Image.open(pp)).convert("RGB")
+                bgr = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
+                face = _detect_face_center(bgr)
+                frames.append({"img": pil, "face": face, "has_face": face is not None, "source": Path(pp).name})
+            except Exception:
+                pass
+
+    # 2. Sample evenly from video files
+    vids = [p for p in (video_paths or []) if p and Path(p).exists()]
     if vids:
         step = max(1, len(vids) // max_frames)
-        picked_vids = vids[::step][:max_frames]
-        for vp in picked_vids:
+        for vp in vids[::step][:max_frames]:
             cap = cv2.VideoCapture(str(vp))
             if not cap.isOpened():
                 continue
@@ -121,20 +134,12 @@ def _sample_vlog_frames(video_paths: list[str], photo_paths: list[str], max_fram
                     "source": Path(vp).name,
                 })
 
-    # 2. Fallback / supplement with photos
-    for pp in photo_paths[:max(0, max_frames - len(frames) + 2)]:
-        if pp and Path(pp).exists():
-            try:
-                pil = Image.open(pp).convert("RGB")
-                bgr = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
-                face = _detect_face_center(bgr)
-                frames.append({"img": pil, "face": face, "has_face": face is not None, "source": Path(pp).name})
-            except Exception:
-                pass
-
     if not frames:
         placeholder = Image.new("RGB", (1280, 720), (24, 32, 48))
         frames.append({"img": placeholder, "face": None, "has_face": False, "source": "placeholder"})
+
+    # Prioritize sharp face frames first (avoid picking close-up objects like forks/receipts as hero)
+    frames.sort(key=lambda f: (1 if f["has_face"] else 0), reverse=True)
     return frames
 
 
@@ -151,18 +156,33 @@ def _extract_locations_and_keywords(
             seen_loc.add(loc.lower())
             locations.append(loc)
 
-    # Also check title_text for route/places like "GORAKPUR TO SILIGURI"
+    # Check raw_input/*.txt marker files (e.g. "DELHI AYODHYA GORAKHPUR.txt")
+    if RAW_INPUT_DIR.exists():
+        for txt_f in sorted(RAW_INPUT_DIR.glob("*.txt")):
+            for tok in re.split(r"[\s,_\-]+", txt_f.stem):
+                if len(tok) >= 3 and tok.lower() not in {"the", "and", "vlog", "trip", "roadtrip"} and tok.lower() not in seen_loc:
+                    seen_loc.add(tok.lower())
+                    locations.append(tok.title())
+
+    # Check title_text for route/places
     for m in re.findall(r"\b([A-Z][A-Za-z]{2,}(?:\s+[A-Z][A-Za-z]{2,})?)\b", title_text or ""):
-        if m.upper() not in {"EP", "TO", "THE", "AND", "VLOG", "ROADTRIP", "DRIVE"} and m.lower() not in seen_loc:
+        if m.upper() not in {"EP", "TO", "THE", "AND", "VLOG", "ROADTRIP", "DRIVE", "FULL", "THROTTLE"} and m.lower() not in seen_loc:
             seen_loc.add(m.lower())
             locations.append(m.title())
 
+    # Check transcript_text for known Indian travel / temple / airport landmarks
+    low_tr = (transcript_text or "").lower()
+    for place in ["Delhi", "T1 Airport", "Ayodhya", "Ayodhya Dham", "Ram Mandir", "Hanuman Garhi", "Saryu", "Gorakhpur", "Varanasi", "Kashi", "Ganga", "Siliguri", "Gangtok"]:
+        if place.lower() in low_tr and place.lower() not in seen_loc:
+            seen_loc.add(place.lower())
+            locations.append(place)
+
     keywords = []
-    low = (transcript_text or "").lower() + " " + (title_text or "").lower()
+    low = low_tr + " " + (title_text or "").lower()
     for kw in [
         "ramen", "korean", "k-town", "ktown", "vega mall", "mall", "noodles", "cooking",
         "food", "shopping", "cafe", "tea garden", "safari", "roadtrip", "highway",
-        "border", "mountain", "dhaba", "hotel", "drive", "family",
+        "border", "mountain", "dhaba", "hotel", "drive", "family", "temple", "airport", "mandir",
     ]:
         if kw in low:
             keywords.append(kw.title())
@@ -252,16 +272,31 @@ def _build_titles_desc_hashtags(
     return titles, description, hashtags, youtube_tags
 
 
+def _make_sunburst_bg(palette: list[tuple[int, int, int]], w: int = 1280, h: int = 720, num_rays: int = 28) -> Image.Image:
+    import math
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx, dy = xx - w * 0.5, yy - h * 0.58
+    ang = np.arctan2(dy, dx)
+    ray_idx = np.floor(((ang + math.pi) / (2 * math.pi)) * num_rays).astype(np.int32) % len(palette)
+    dist = np.sqrt(dx * dx + dy * dy) / 900.0
+    glow = np.clip(1.18 - dist * 0.42, 0.72, 1.18)[..., None]
+    pal_arr = np.array(palette, dtype=np.float32)
+    bg_rgb = np.clip(pal_arr[ray_idx] * glow, 0, 255).astype(np.uint8)
+    return Image.fromarray(bg_rgb, mode="RGB").convert("RGBA")
+
+
 def _render_5_thumbnails(
     frames: list[dict],
     hook_top: str,
     hook_sub: str,
     location_badge: str,
 ) -> list[dict]:
+    from backend.pipeline.chapter_cards import _make_framed_card, _make_white_border_cutout, PALETTES, BORDER_COLORS
+
     THUMB_DIR.mkdir(parents=True, exist_ok=True)
     W, H = 1280, 720
 
-    # Pick distinct frames from different source files so split/collage panels never duplicate the same shot
+    # Pick distinct frames from different source files
     used_sources = set()
     distinct_frames = []
     for f in frames:
@@ -271,99 +306,77 @@ def _render_5_thumbnails(
     if not distinct_frames:
         distinct_frames = frames
 
-    face_frames = [f for f in distinct_frames if f["has_face"]]
-    scenic_frames = [f for f in distinct_frames if not f["has_face"]]
-    hero_f = face_frames[0] if face_frames else distinct_frames[0]
-    alt_candidates = [f for f in scenic_frames if f["source"] != hero_f["source"]] or [f for f in distinct_frames if f["source"] != hero_f["source"]]
-    alt_f = alt_candidates[0] if alt_candidates else hero_f
-    f3_candidates = [f for f in distinct_frames if f["source"] not in {hero_f["source"], alt_f["source"]}]
-    f3 = f3_candidates[0] if f3_candidates else alt_f
+    face_frames = [f for f in distinct_frames if f["has_face"]] or distinct_frames
+    cutouts = []
+    for ff in face_frames[:5]:
+        c = _make_white_border_cutout(ff["img"], target_h=335)
+        if c is not None:
+            cutouts.append(c)
 
-    # Auto-fit hook_top font so the full headline never clips
-    hook_top_fit = hook_top[:34].strip()
-    big_sz = 84
-    font_big = _load_font(big_sz, bold=True)
-    tmp_draw = ImageDraw.Draw(Image.new("RGB", (W, H)))
-    while big_sz > 44 and tmp_draw.textlength(hook_top_fit, font=font_big) > (W - 100):
-        big_sz -= 4
-        font_big = _load_font(big_sz, bold=True)
-    font_med = _load_font(48, bold=True)
-    font_pill = _load_font(34, bold=True)
+    variants = [
+        ("Sunburst 5-Card Burst", "YT_THUMB_01_DIAGONAL_SPLIT.jpg", PALETTES[0], 5),
+        ("Sunset 5-Card Burst", "YT_THUMB_02_HERO_INSET_CTA.jpg", PALETTES[1], 5),
+        ("Triple Collage Burst", "YT_THUMB_03_TRIPLE_COLLAGE.jpg", PALETTES[2], 4),
+        ("Emerald Gold Burst", "YT_THUMB_04_LOCATION_HERO.jpg", PALETTES[4], 5),
+        ("Magenta Indigo Burst", "YT_THUMB_05_EDITORIAL_SPLIT.jpg", PALETTES[3], 4),
+    ]
+
+    hook_top_clean = (hook_top or location_badge or "FULL ON THROTTLE").strip()[:28]
+    hook_sub_clean = (hook_sub or "FAMILY TRAVEL • REAL MOMENTS").strip()[:42]
 
     outputs: list[dict] = []
+    n_df = len(distinct_frames)
+    for v_idx, (style_name, fname, palette, n_cards) in enumerate(variants):
+        canvas = _make_sunburst_bg(palette, W, H)
+        if n_cards == 5:
+            cw, ch = 232, 336
+            xs = [24, 266, 512, 758, 1004]
+            ys = [22, 18, 14, 18, 22]
+            angs = [2.5, 1.2, 0.0, -1.2, -2.5]
+        else:
+            cw, ch = 285, 342
+            xs = [32, 336, 640, 944]
+            ys = [20, 14, 14, 20]
+            angs = [2.2, 0.8, -0.8, -2.2]
 
-    # 1. V1 Diagonal Split
-    left = _crop_cover_centered(hero_f["img"], W, H, hero_f["face"])
-    right = _crop_cover_centered(alt_f["img"], W, H, alt_f["face"])
-    mask = Image.new("L", (W, H), 0)
-    mdraw = ImageDraw.Draw(mask)
-    mdraw.polygon([(int(W * 0.56), 0), (W, 0), (W, H), (int(W * 0.42), H)], fill=255)
-    c1 = Image.composite(right, left, mask)
-    d1 = ImageDraw.Draw(c1)
-    d1.line([(int(W * 0.56), 0), (int(W * 0.42), H)], fill=(255, 214, 10), width=10)
-    _draw_text_with_outline(d1, (48, 520), hook_top_fit, font_big, fill=(255, 224, 30), stroke_width=7)
-    _draw_text_with_outline(d1, (52, 620), hook_sub[:36], font_med, fill=(255, 255, 255), stroke_width=5)
-    p1 = THUMB_DIR / "YT_THUMB_01_DIAGONAL_SPLIT.jpg"
-    c1.save(p1, quality=94)
-    outputs.append({"style": "Diagonal Split", "filename": p1.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p1.name}", "path": str(p1)})
+        order = sorted(range(n_cards), key=lambda i: abs(i - (n_cards - 1) / 2.0), reverse=True)
+        for ci in order:
+            fr = distinct_frames[(v_idx * 2 + ci) % n_df]
+            foc = (fr["face"][0], fr["face"][1]) if fr.get("face") else (0.5, 0.38)
+            card = _make_framed_card(fr["img"], cw, ch, BORDER_COLORS[(ci + v_idx) % len(BORDER_COLORS)], angs[ci], focus=foc)
+            canvas.alpha_composite(card, (xs[ci] - 20, ys[ci] - 10))
 
-    # 2. V2 Hero + Face-Centered Circular Inset + CTA Badge
-    c2 = _crop_cover_centered(alt_f["img"], W, H, alt_f["face"])
-    inset_sz = 300
-    inset_src = _crop_cover_centered(hero_f["img"], inset_sz, inset_sz, hero_f["face"])
-    circ_mask = Image.new("L", (inset_sz, inset_sz), 0)
-    ImageDraw.Draw(circ_mask).ellipse((0, 0, inset_sz - 1, inset_sz - 1), fill=255)
-    ix, iy = W - inset_sz - 45, H - inset_sz - 45
-    d2 = ImageDraw.Draw(c2)
-    d2.ellipse((ix - 8, iy - 8, ix + inset_sz + 8, iy + inset_sz + 8), fill=(255, 214, 10))
-    c2.paste(inset_src, (ix, iy), circ_mask)
-    d2.rounded_rectangle((42, 42, 460, 106), radius=18, fill=(220, 38, 38))
-    _draw_text_with_outline(d2, (64, 52), "FULL ON THROTTLE", font_pill, fill=(255, 255, 255), stroke_width=2)
-    _draw_text_with_outline(d2, (46, 515), hook_top_fit, font_big, fill=(255, 255, 255), stroke_width=7)
-    _draw_text_with_outline(d2, (48, 615), hook_sub[:32], font_med, fill=(255, 224, 30), stroke_width=5)
-    p2 = THUMB_DIR / "YT_THUMB_02_HERO_INSET_CTA.jpg"
-    c2.save(p2, quality=94)
-    outputs.append({"style": "Hero + Vlogger Inset", "filename": p2.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p2.name}", "path": str(p2)})
+        cut = cutouts[v_idx % len(cutouts)] if cutouts else None
+        cut_x = W - cut.width - 6 if cut else W - 60
+        if cut is not None:
+            canvas.alpha_composite(cut, (cut_x, H - cut.height + 8))
 
-    # 3. V3 Triple Collage (3 vertical panels, face-centered)
-    c3 = Image.new("RGB", (W, H), (14, 16, 22))
-    pw = (W - 24) // 3
-    for idx, fr in enumerate([hero_f, alt_f, f3]):
-        panel = _crop_cover_centered(fr["img"], pw, H, fr["face"])
-        c3.paste(panel, (idx * (pw + 12), 0))
-    d3 = ImageDraw.Draw(c3)
-    d3.rectangle((0, H - 175, W, H), fill=(12, 14, 20))
-    _draw_text_with_outline(d3, (50, H - 155), hook_top_fit, font_big, fill=(255, 224, 30), stroke_width=6)
-    _draw_text_with_outline(d3, (52, H - 68), hook_sub[:36], font_pill, fill=(255, 255, 255), stroke_width=3)
-    p3 = THUMB_DIR / "YT_THUMB_03_TRIPLE_COLLAGE.jpg"
-    c3.save(p3, quality=94)
-    outputs.append({"style": "Triple Collage", "filename": p3.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p3.name}", "path": str(p3)})
+        safe_w = max(560, cut_x - 44)
+        rgb = canvas.convert("RGB")
+        draw = ImageDraw.Draw(rgb)
 
-    # 4. V4 Location Hero Spotlight
-    c4 = _crop_cover_centered(hero_f["img"], W, H, hero_f["face"])
-    d4 = ImageDraw.Draw(c4)
-    d4.rounded_rectangle((46, 44, 620, 114), radius=20, fill=(15, 23, 42))
-    _draw_text_with_outline(d4, (70, 56), f"LOC: {location_badge[:22].upper()}", font_pill, fill=(56, 189, 248), stroke_width=2)
-    _draw_text_with_outline(d4, (48, 520), hook_top_fit, font_big, fill=(255, 255, 255), stroke_width=7)
-    _draw_text_with_outline(d4, (50, 620), hook_sub[:36], font_med, fill=(255, 214, 10), stroke_width=5)
-    p4 = THUMB_DIR / "YT_THUMB_04_LOCATION_HERO.jpg"
-    c4.save(p4, quality=94)
-    outputs.append({"style": "Location Hero", "filename": p4.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p4.name}", "path": str(p4)})
+        big_sz = 92
+        font_big = _load_font(big_sz, bold=True)
+        while big_sz > 44 and draw.textlength(hook_top_clean, font=font_big) > safe_w:
+            big_sz -= 4
+            font_big = _load_font(big_sz, bold=True)
+        for off in range(8, 2, -1):
+            draw.text((38 + off, 464 + off), hook_top_clean, font=font_big, fill=(0, 0, 0), stroke_width=6, stroke_fill=(0, 0, 0))
+        draw.text((38, 464), hook_top_clean, font=font_big, fill=(255, 218, 65), stroke_width=6, stroke_fill=(0, 0, 0))
+        bbox = draw.textbbox((38, 464), hook_top_clean, font=font_big)
 
-    # 5. V5 Editorial Split
-    c5 = Image.new("RGB", (W, H), (15, 18, 26))
-    left5 = _crop_cover_centered(hero_f["img"], 636, H, hero_f["face"])
-    right5 = _crop_cover_centered(alt_f["img"], 636, H, alt_f["face"])
-    c5.paste(left5, (0, 0))
-    c5.paste(right5, (644, 0))
-    d5 = ImageDraw.Draw(c5)
-    d5.rectangle((634, 0, 646, H), fill=(255, 255, 255))
-    _draw_text_with_outline(d5, (48, 46), "@FULLONTHROTTLE", font_pill, fill=(255, 224, 30), stroke_width=3)
-    _draw_text_with_outline(d5, (48, 520), hook_top_fit, font_big, fill=(255, 224, 30), stroke_width=7)
-    _draw_text_with_outline(d5, (50, 620), hook_sub[:36], font_med, fill=(255, 255, 255), stroke_width=5)
-    p5 = THUMB_DIR / "YT_THUMB_05_EDITORIAL_SPLIT.jpg"
-    c5.save(p5, quality=94)
-    outputs.append({"style": "Editorial Split", "filename": p5.name, "url": f"/media_final/THUMBNAIL_CHOICES/{p5.name}", "path": str(p5)})
+        sub_sz = 38
+        font_sub = _load_font(sub_sz, bold=True)
+        while sub_sz > 22 and draw.textlength(hook_sub_clean, font=font_sub) > safe_w:
+            sub_sz -= 2
+            font_sub = _load_font(sub_sz, bold=True)
+        sub_y = min(H - 64, bbox[3] + 14)
+        draw.text((44, sub_y + 3), hook_sub_clean, font=font_sub, fill=(0, 0, 0), stroke_width=5, stroke_fill=(0, 0, 0))
+        draw.text((41, sub_y), hook_sub_clean, font=font_sub, fill=(255, 255, 255), stroke_width=5, stroke_fill=(0, 0, 0))
+
+        out_p = THUMB_DIR / fname
+        rgb.save(out_p, quality=95)
+        outputs.append({"style": style_name, "filename": fname, "url": f"/media_final/THUMBNAIL_CHOICES/{fname}", "path": str(out_p)})
 
     return outputs
 
@@ -493,9 +506,16 @@ def generate_youtube_publish_pack(
     )
 
     frames = _sample_vlog_frames(eff_videos, eff_photos)
-    hook_top = (eff_title or (locations[0] if locations else "FULL ON THROTTLE")).upper().strip()
-    hook_sub = f"{locations[0].upper()} VLOG" if locations else "FULL ON THROTTLE"
-    loc_badge = locations[0] if locations else "SILIGURI"
+    if len(locations) >= 2:
+        hook_top = f"{locations[0].upper()} TO {locations[1].upper()}!"
+        hook_sub = " • ".join(loc.upper() for loc in locations[:4])
+    elif locations:
+        hook_top = f"{locations[0].upper()} VLOG!"
+        hook_sub = "FAMILY TRAVEL • REAL MOMENTS • FULL ON THROTTLE"
+    else:
+        hook_top = (eff_title or "EPIC FAMILY VLOG!").upper().strip()
+        hook_sub = "FAMILY TRAVEL • REAL MOMENTS • FULL ON THROTTLE"
+    loc_badge = locations[0] if locations else "INDIA"
 
     thumbnails = _render_5_thumbnails(frames, hook_top=hook_top, hook_sub=hook_sub, location_badge=loc_badge)
 

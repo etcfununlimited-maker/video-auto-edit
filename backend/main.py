@@ -1344,13 +1344,13 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 yt_imgs = [c["path"] for c in xml_clips if Path(c.get("path", "")).suffix.lower() in SUPPORTED_IMAGE_EXTS]
                 yt_tr_text = " ".join(str(w.get("word", "")) for w in (current_project.get("surviving_words") or [])[:400])
                 yt_dur = float(current_project.get("metadata", {}).get("duration", 0.0) or 0.0)
-                yt_lts = current_project.get("lower_thirds_approved") or []
+                yt_lts = current_project.get("approved_lower_thirds") or current_project.get("lower_thirds_approved") or []
                 yt_pack = await loop.run_in_executor(
                     None,
                     lambda: generate_youtube_publish_pack(
                         video_paths=yt_vids,
                         photo_paths=yt_imgs,
-                        title_text=xml_title_text,
+                        title_text=title_text_xml,
                         duration_sec=yt_dur,
                         lower_thirds=yt_lts,
                         transcript_text=yt_tr_text,
