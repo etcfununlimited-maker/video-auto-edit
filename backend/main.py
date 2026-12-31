@@ -1189,14 +1189,15 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             from backend.pipeline.xml_exporter import export_premiere_fcp_xml, export_project_srt
             
             # Step 1: Media Ingest & Normalization
-            await update_grid("grid_render", "in_progress", 20, 25, 25, "Scanning media, normalizing photos, and verifying 100% uncut video durations...", 25)
+            init_eta_xml = max(20, int(len(valid_files) * 1.6))
+            await update_grid("grid_render", "in_progress", 10, init_eta_xml, init_eta_xml, "Scanning media, normalizing photos, and verifying 100% uncut video durations...", init_eta_xml)
             await broadcast_progress({
                 "type": "stage11_export_progress",
                 "step": 1,
                 "total_steps": 5,
-                "percent": 20,
+                "percent": 10,
                 "message": "Scanning media, normalizing photos, and verifying 100% uncut video durations...",
-                "eta_sec": 25
+                "eta_sec": init_eta_xml
             })
             await asyncio.sleep(0.5)
 

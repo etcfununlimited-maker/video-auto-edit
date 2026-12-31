@@ -3425,19 +3425,44 @@ function closeStage11DecisionModal() {
 // Live Elapsed Timer & Stage 11 Export Progress Modal
 let stage11ExportTimerInterval = null;
 let stage11ExportStartTime = null;
+let stage11LastPct = 5;
+let stage11EtaSec = null;
+
+function formatEtaDuration(sec) {
+    if (sec === null || sec === undefined || Number.isNaN(sec)) return "Calculating...";
+    if (sec <= 0) return "Wrapping up";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return m > 0 ? `~${m}m ${String(s).padStart(2, '0')}s` : `~${s}s`;
+}
 
 function startStage11ExportTimer() {
     stopStage11ExportTimer();
     stage11ExportStartTime = Date.now();
+    stage11LastPct = 5;
+    stage11EtaSec = null;
     const timerEl = document.getElementById("stage11-export-timer");
+    const etaText = document.getElementById("stage11-export-eta");
     if (timerEl) timerEl.innerText = "00:00";
-    
+    if (etaText) etaText.innerText = "Calculating...";
+
     stage11ExportTimerInterval = setInterval(() => {
         const elapsedSec = Math.floor((Date.now() - stage11ExportStartTime) / 1000);
         const m = Math.floor(elapsedSec / 60);
         const s = elapsedSec % 60;
         const str = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         if (timerEl) timerEl.innerText = str;
+
+        if (etaText) {
+            if (stage11EtaSec !== null && stage11EtaSec > 1) {
+                stage11EtaSec -= 1;
+                etaText.innerText = formatEtaDuration(stage11EtaSec);
+            } else if (elapsedSec >= 6 && stage11LastPct > 5 && stage11LastPct < 99) {
+                const rateEta = Math.max(5, Math.round((elapsedSec / stage11LastPct) * (100 - stage11LastPct)));
+                stage11EtaSec = rateEta;
+                etaText.innerText = formatEtaDuration(rateEta);
+            }
+        }
     }, 1000);
 }
 
@@ -3457,9 +3482,8 @@ function showStage11ExportingModal() {
         updateStage11ExportProgress({
             step: 1,
             total_steps: 5,
-            percent: 20,
-            message: "Scanning media, normalizing photos, and verifying 100% uncut video durations...",
-            eta_sec: 25
+            percent: 5,
+            message: "Scanning media, normalizing photos, and verifying 100% uncut video durations..."
         });
     }
 }
@@ -3487,12 +3511,26 @@ function updateStage11ExportProgress(data) {
     const statusText = document.getElementById("stage11-export-status-text");
     const etaText = document.getElementById("stage11-export-eta");
 
-    const pct = Math.min(100, Math.max(5, data.percent || 20));
+    const pct = Math.min(100, Math.max(5, data.percent || 5));
+    stage11LastPct = pct;
     if (bar) bar.style.width = pct + "%";
     if (pctLabel) pctLabel.innerText = pct + "%";
     if (data.message && statusText) statusText.innerText = data.message;
-    if (data.eta_sec !== undefined && etaText) {
-        etaText.innerText = data.eta_sec > 0 ? `~${data.eta_sec}s` : "Wrapping up";
+    if (etaText) {
+        const elapsedSec = stage11ExportStartTime ? Math.floor((Date.now() - stage11ExportStartTime) / 1000) : 0;
+        if (pct >= 99) {
+            stage11EtaSec = 0;
+            etaText.innerText = "Wrapping up";
+        } else if (elapsedSec >= 6 && pct > 5) {
+            const rateEta = Math.max(3, Math.round((elapsedSec / pct) * (100 - pct)));
+            stage11EtaSec = data.eta_sec && data.eta_sec > 25 ? Math.round((rateEta + data.eta_sec) / 2) : rateEta;
+            etaText.innerText = formatEtaDuration(stage11EtaSec);
+        } else if (data.eta_sec !== undefined && data.eta_sec > 0) {
+            stage11EtaSec = data.eta_sec;
+            etaText.innerText = formatEtaDuration(stage11EtaSec);
+        } else {
+            etaText.innerText = "Calculating...";
+        }
     }
     if (data.step && stepLabel) {
         stepLabel.innerText = `Step ${data.step} of ${data.total_steps || 5}: ${data.message || ""}`;
