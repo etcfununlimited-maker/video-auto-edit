@@ -22,7 +22,7 @@
             </div>
             <div>
                 <h1 class="brand-title">ANIRBAN AUTOMATIONS</h1>
-                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.6.0 PREMIERE-PRO</span>
+                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.6.1 PREMIERE-PRO</span>
             </div>
         </div>
         
@@ -1417,36 +1417,46 @@
                 </button>
             </div>
 
-            <div id="yt-inline-thumbs" style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; margin-bottom:10px;"></div>
-
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
-                <div>
-                    <h3 style="margin:0 0 5px; font-size:12px; color:#facc15; text-transform:uppercase; letter-spacing:0.5px;">5 High-CTR Titles (1-Click Copy)</h3>
-                    <div id="yt-inline-titles" style="display:flex; flex-direction:column; gap:4px;"></div>
-                </div>
-                <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-                        <h3 style="margin:0; font-size:12px; color:#38bdf8; text-transform:uppercase; letter-spacing:0.5px;">Description &amp; Timestamped Chapters</h3>
-                        <button onclick="copyInlineField('yt-inline-desc', 'Description & Chapters copied!')" style="background:#2563eb; color:#fff; border:none; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:11.5px; font-weight:700;">📋 Copy Description</button>
-                    </div>
-                    <textarea id="yt-inline-desc" readonly style="width:100%; height:146px; background:#090d16; color:#e2e8f0; border:1px solid #273244; border-radius:8px; padding:8px 10px; font-size:11.5px; line-height:1.4; resize:vertical;"></textarea>
+            <div id="yt-inline-awaiting" style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:64px 20px; text-align:center; background:#090d16; border:1px dashed #334155; border-radius:10px;">
+                <div style="font-size:34px; margin-bottom:10px;">⏳</div>
+                <div style="font-size:16px; font-weight:800; color:#facc15; letter-spacing:0.4px;">Awaiting Last Stage Completion</div>
+                <div style="font-size:12.5px; color:#94a3b8; margin-top:6px; max-width:520px;">
+                    The 5 YouTube thumbnails, High-CTR titles, timestamped chapters description, and comma-separated hashtags will appear here automatically once all 12 pipeline stages complete.
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:10px;">
-                <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <h3 style="margin:0; font-size:12px; color:#f472b6; text-transform:uppercase; letter-spacing:0.5px;">Comma-Separated Hashtags / YouTube Studio Tags</h3>
-                        <button onclick="copyInlineField('yt-inline-comma-tags', 'Comma-separated hashtags copied!')" style="background:#db2777; color:#fff; border:none; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:11.5px; font-weight:700;">📋 Copy Comma-Separated</button>
+            <div id="yt-inline-content" style="display:none;">
+                <div id="yt-inline-thumbs" style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; margin-bottom:10px;"></div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+                    <div>
+                        <h3 style="margin:0 0 5px; font-size:12px; color:#facc15; text-transform:uppercase; letter-spacing:0.5px;">5 High-CTR Titles (1-Click Copy)</h3>
+                        <div id="yt-inline-titles" style="display:flex; flex-direction:column; gap:4px;"></div>
                     </div>
-                    <input id="yt-inline-comma-tags" readonly style="width:100%; background:#090d16; color:#f9a8d4; border:1px solid #273244; border-radius:8px; padding:7px 10px; font-size:12px;" />
+                    <div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                            <h3 style="margin:0; font-size:12px; color:#38bdf8; text-transform:uppercase; letter-spacing:0.5px;">Description &amp; Timestamped Chapters</h3>
+                            <button onclick="copyInlineField('yt-inline-desc', 'Description & Chapters copied!')" style="background:#2563eb; color:#fff; border:none; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:11.5px; font-weight:700;">📋 Copy Description</button>
+                        </div>
+                        <textarea id="yt-inline-desc" readonly style="width:100%; height:146px; background:#090d16; color:#e2e8f0; border:1px solid #273244; border-radius:8px; padding:8px 10px; font-size:11.5px; line-height:1.4; resize:vertical;"></textarea>
+                    </div>
                 </div>
-                <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <h3 style="margin:0; font-size:12px; color:#4ade80; text-transform:uppercase; letter-spacing:0.5px;">Description Hashtags (#)</h3>
-                        <button onclick="copyInlineField('yt-inline-hash-tags', 'Hashtags (#) copied!')" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:11.5px; font-weight:700;">📋 Copy #Hashtags</button>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:10px;">
+                    <div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                            <h3 style="margin:0; font-size:12px; color:#f472b6; text-transform:uppercase; letter-spacing:0.5px;">Comma-Separated Hashtags / YouTube Studio Tags</h3>
+                            <button onclick="copyInlineField('yt-inline-comma-tags', 'Comma-separated hashtags copied!')" style="background:#db2777; color:#fff; border:none; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:11.5px; font-weight:700;">📋 Copy Comma-Separated</button>
+                        </div>
+                        <input id="yt-inline-comma-tags" readonly style="width:100%; background:#090d16; color:#f9a8d4; border:1px solid #273244; border-radius:8px; padding:7px 10px; font-size:12px;" />
                     </div>
-                    <input id="yt-inline-hash-tags" readonly style="width:100%; background:#090d16; color:#86efac; border:1px solid #273244; border-radius:8px; padding:7px 10px; font-size:12px;" />
+                    <div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                            <h3 style="margin:0; font-size:12px; color:#4ade80; text-transform:uppercase; letter-spacing:0.5px;">Description Hashtags (#)</h3>
+                            <button onclick="copyInlineField('yt-inline-hash-tags', 'Hashtags (#) copied!')" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:11.5px; font-weight:700;">📋 Copy #Hashtags</button>
+                        </div>
+                        <input id="yt-inline-hash-tags" readonly style="width:100%; background:#090d16; color:#86efac; border:1px solid #273244; border-radius:8px; padding:7px 10px; font-size:12px;" />
+                    </div>
                 </div>
             </div>
         </section>

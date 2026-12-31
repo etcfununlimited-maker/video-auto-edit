@@ -2209,6 +2209,7 @@ async function resetVlogsProcess() {
         const data = await res.json();
         if (data.status === "ok") {
             clearAndResetAllGridsUI();
+            if (typeof clearYoutubePublishPackUI === "function") clearYoutubePublishPackUI();
             if (typeof fetchExportFiles === "function") fetchExportFiles();
             const badge = document.getElementById("master-status-badge");
             if (badge) {
@@ -2234,6 +2235,7 @@ async function restartPipelineProcess() {
 
     // 1. Immediately wipe all 12 old grids visually in DOM
     clearAndResetAllGridsUI();
+    if (typeof clearYoutubePublishPackUI === "function") clearYoutubePublishPackUI();
 
     // 2. Set master status & reset timer
     const badge = document.getElementById("master-status-badge");
@@ -3827,12 +3829,40 @@ function copyInlineField(elId, msg) {
     if (typeof showToast === "function") showToast(msg || "Copied!", "success");
 }
 
+function clearYoutubePublishPackUI() {
+    window._latestYoutubePack = null;
+    const awaiting = document.getElementById("yt-inline-awaiting");
+    const content = document.getElementById("yt-inline-content");
+    if (awaiting) awaiting.style.display = "flex";
+    if (content) content.style.display = "none";
+    const routeEl = document.getElementById("yt-inline-route");
+    if (routeEl) routeEl.textContent = "Awaiting Last Stage Completion...";
+    const thumbsEl = document.getElementById("yt-inline-thumbs");
+    if (thumbsEl) thumbsEl.innerHTML = "";
+    const titlesEl = document.getElementById("yt-inline-titles");
+    if (titlesEl) titlesEl.innerHTML = "";
+    const descEl = document.getElementById("yt-inline-desc");
+    if (descEl) descEl.value = "";
+    const commaEl = document.getElementById("yt-inline-comma-tags");
+    if (commaEl) commaEl.value = "";
+    const hashEl = document.getElementById("yt-inline-hash-tags");
+    if (hashEl) hashEl.value = "";
+}
+
 function renderInlineYoutubePublishPack(pack) {
     const panel = document.getElementById("youtube-publish-pack-panel");
-    if (!panel || !pack) return;
-    const hasThumbs = Array.isArray(pack.thumbnails) && pack.thumbnails.length > 0;
-    const hasText = Boolean(pack.description || (pack.titles && pack.titles.length));
-    if (!hasThumbs && !hasText) return;
+    if (!panel) return;
+    const hasThumbs = pack && Array.isArray(pack.thumbnails) && pack.thumbnails.length > 0;
+    const hasText = pack && Boolean(pack.description || (pack.titles && pack.titles.length));
+    if (!hasThumbs && !hasText) {
+        clearYoutubePublishPackUI();
+        return;
+    }
+
+    const awaiting = document.getElementById("yt-inline-awaiting");
+    const content = document.getElementById("yt-inline-content");
+    if (awaiting) awaiting.style.display = "none";
+    if (content) content.style.display = "block";
 
     window._latestYoutubePack = pack;
     panel.style.display = "block";
@@ -3910,6 +3940,7 @@ async function openYoutubePublishPackFromAnywhere() {
 }
 
 window.copyInlineField = copyInlineField;
+window.clearYoutubePublishPackUI = clearYoutubePublishPackUI;
 window.renderInlineYoutubePublishPack = renderInlineYoutubePublishPack;
 window.loadYoutubePublishPackOnStartup = loadYoutubePublishPackOnStartup;
 window.openYoutubePublishPackFromAnywhere = openYoutubePublishPackFromAnywhere;

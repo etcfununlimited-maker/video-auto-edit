@@ -1821,12 +1821,12 @@ async def reset_vlogs_endpoint():
     _wipe_dir_contents(UPLOADS_DIR)
     _wipe_dir_contents(EXPORTS_DIR)
 
-    # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, THUMBNAIL_CHOICES, SOCIAL_CTA)
-    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL", "LOWER_THIRDS"]:
+    # 2. Wipe generated vlog subfolders inside final_export/ (preserve MUSIC, V4_TITLES, SOCIAL_CTA)
+    for gen_sub in ["COLLAGES", "VIDEO_COLLAGES", "PHOTOS", "PHOTO_PROXIES", "VERTICAL_FILL", "LOWER_THIRDS", "THUMBNAIL_CHOICES", "CHAPTER_CARDS"]:
         _wipe_dir_contents(FINAL_EXPORT_DIR / gen_sub)
 
-    # 3. Wipe top-level generated export files in final_export/
-    export_exts = {".mp4", ".mov", ".xml", ".srt", ".ass", ".wav", ".png", ".jpg", ".xlsx", ".csv", ".txt"}
+    # 3. Wipe top-level generated export files in final_export/ (including YOUTUBE_PUBLISH_PACK.json)
+    export_exts = {".mp4", ".mov", ".xml", ".srt", ".ass", ".wav", ".png", ".jpg", ".xlsx", ".csv", ".txt", ".json"}
     if FINAL_EXPORT_DIR.exists():
         for item in list(FINAL_EXPORT_DIR.iterdir()):
             if item.is_file() and item.suffix.lower() in export_exts:
@@ -1840,6 +1840,7 @@ async def reset_vlogs_endpoint():
     # 4. Reset project state to clean slate
     settings = current_project.get("settings", {})
     current_project["has_been_reset"] = True
+    current_project["youtube_pack"] = None
     current_project["grid_statuses"] = get_clean_grid_statuses(settings)
     current_project["overall_eta_sec"] = 0
     current_project["elapsed_sec"] = 0
