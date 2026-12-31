@@ -21,10 +21,10 @@ If Not IsServerUp() Then
     strPy = "C:\Users\bhupp\AppData\Local\Programs\Python\Python312\pythonw.exe"
     If Not fso.FileExists(strPy) Then strPy = "pythonw.exe"
     WshShell.Run """" & strPy & """ -m uvicorn backend.main:app --host 127.0.0.1 --port 8000", 0, False
-    For i = 1 To 12
+    For i = 1 To 30
         WScript.Sleep 500
         If IsServerUp() Then Exit For
     Next
 End If
 
-WshShell.Run "cmd /c start """" ""http://127.0.0.1:8000/""", 0, False
+CreateObject("Shell.Application").ShellExecute "http://127.0.0.1:8000/", "", "", "open", 1
