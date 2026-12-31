@@ -3536,14 +3536,15 @@ function updateStage11ExportProgress(data) {
     if (etaText) {
         const elapsedSec = stage11ExportStartTime ? Math.floor((Date.now() - stage11ExportStartTime) / 1000) : 0;
         if (pct >= 99) {
-            stage11EtaSec = 0;
-            etaText.innerText = "Wrapping up";
+            stage11EtaSec = data.eta_sec && data.eta_sec > 10 ? data.eta_sec : 0;
+            etaText.innerText = stage11EtaSec > 0 ? formatEtaDuration(stage11EtaSec) : "Wrapping up";
+        } else if (data.eta_sec !== undefined && data.eta_sec > 0) {
+            const rateEta = (elapsedSec >= 6 && pct > 5) ? Math.round((elapsedSec / pct) * (100 - pct)) : data.eta_sec;
+            stage11EtaSec = Math.max(data.eta_sec, rateEta);
+            etaText.innerText = formatEtaDuration(stage11EtaSec);
         } else if (elapsedSec >= 6 && pct > 5) {
             const rateEta = Math.max(3, Math.round((elapsedSec / pct) * (100 - pct)));
-            stage11EtaSec = data.eta_sec && data.eta_sec > 25 ? Math.round((rateEta + data.eta_sec) / 2) : rateEta;
-            etaText.innerText = formatEtaDuration(stage11EtaSec);
-        } else if (data.eta_sec !== undefined && data.eta_sec > 0) {
-            stage11EtaSec = data.eta_sec;
+            stage11EtaSec = rateEta;
             etaText.innerText = formatEtaDuration(stage11EtaSec);
         } else {
             etaText.innerText = "Calculating...";
@@ -3567,7 +3568,10 @@ function updateStage11ExportProgress(data) {
         cPct = Math.min(100, Math.max(0, Number(cPct || 0)));
         window._stage11ClipDone = (cPct >= 100);
         if (clipNameEl) clipNameEl.innerText = data.clip_name ? `🎞️ ${data.clip_name}` : `🎞️ ${data.clip_progress}`;
-        if (clipPctEl) clipPctEl.innerText = `${data.clip_progress || ""} (${cPct}%)`.trim();
+        if (clipPctEl) {
+            const prog = String(data.clip_progress || "").trim();
+            clipPctEl.innerText = prog.endsWith("%") ? prog : `${prog} (${cPct}%)`.trim();
+        }
         if (clipBarEl) clipBarEl.style.width = `${cPct}%`;
         if (clipFeedEl && data.clip_name && window._lastStage11FeedClip !== data.clip_name) {
             window._lastStage11FeedClip = data.clip_name;

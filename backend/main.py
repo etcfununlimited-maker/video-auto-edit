@@ -1248,12 +1248,20 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                         xml_clip_obj["muted"] = True
                 xml_clips.append(xml_clip_obj)
 
+            total_tl_sec = sum(float(c.get("duration", 4.0) or 4.0) for c in xml_clips)
+            n_vid_c = sum(1 for c in xml_clips if Path(c.get("path", "")).suffix.lower() not in {".jpg", ".jpeg", ".png", ".heic", ".webp"})
+            # Realistic workload-weighted total seconds across all 5 steps:
+            # 30s Highlight (~150s + 2s/vid) + Collages (~60s) + 32-bit Captions MOV (~0.18*tl_sec) + Soundtrack (~35s) + XML & YT Pack/Chapters (~180s)
+            s11_est_total_sec = int(150 + n_vid_c * 2.5 + max(30, len(xml_clips) * 0.5) + total_tl_sec * 0.18 + 35 + 180)
+            s11_start_ts = time.time()
+
             eff_aspect_xml = "9:16" if settings.get("aspect_ratio") == "9:16" else "16:9"
             # Optional 30s Premiere-Learned Journey Highlight Cold Open (Stage 11)
             if current_project.get("include_30s_intro", True) and valid_files:
                 try:
                     from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
-                    await update_grid("grid_render", "in_progress", 32, 22, 22, "Assembling 30s Journey Highlight Cold Open (HyperFrames Pop-Art Mashup)...", 22)
+                    rem_s11 = max(30, int(s11_est_total_sec - (time.time() - s11_start_ts)))
+                    await update_grid("grid_render", "in_progress", 32, rem_s11, rem_s11, "Assembling 30s Journey Highlight Cold Open (HyperFrames Pop-Art Mashup)...", rem_s11)
                     await broadcast_progress({
                         "type": "stage11_export_progress",
                         "step": 2,
@@ -1263,10 +1271,12 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                         "clip_progress": "Initializing",
                         "clip_name": "30s Highlight • Starting",
                         "clip_pct": 5,
+                        "eta_sec": rem_s11,
                     })
                     loop_intro = asyncio.get_event_loop()
                     def intro_progress_cb(pct_i, msg_i):
                         eff_p = min(44, int(32 + (max(0, min(100, int(pct_i or 0))) / 100.0) * 12))
+                        rem_i = max(30, int(s11_est_total_sec * (1.0 - eff_p / 100.0)))
                         try:
                             asyncio.run_coroutine_threadsafe(
                                 broadcast_progress({
@@ -1278,6 +1288,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                                     "clip_progress": f"{int(pct_i or 0)}%",
                                     "clip_name": f"30s Highlight • {msg_i}",
                                     "clip_pct": int(pct_i or 0),
+                                    "eta_sec": rem_i,
                                 }),
                                 loop_intro,
                             )
@@ -1365,7 +1376,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                             "clip_progress": clip_str,
                             "clip_name": item_name,
                             "clip_pct": clip_pct,
-                            "eta_sec": max(2, (total - current) * 4) if total > 0 else 10
+                            "eta_sec": max(15, int(s11_est_total_sec * (1.0 - sub_pct / 100.0)))
                         }),
                         loop
                     )
@@ -1419,6 +1430,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 "clip_progress": "YouTube Pack",
                 "clip_name": "THUMBNAIL_CHOICES + CHAPTER_CARDS",
                 "clip_pct": 97,
+                "eta_sec": 150,
             })
             yt_pack = {}
             try:
