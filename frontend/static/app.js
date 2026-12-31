@@ -3895,6 +3895,10 @@ async function loadYoutubePublishPackOnStartup(showFeedback = false) {
 }
 
 async function openYoutubePublishPackFromAnywhere() {
+    if (typeof switchStudioTab === "function") {
+        switchStudioTab("youtube");
+        return;
+    }
     if (!window._latestYoutubePack) {
         await loadYoutubePublishPackOnStartup(false);
     }

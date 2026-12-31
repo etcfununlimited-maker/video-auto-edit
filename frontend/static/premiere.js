@@ -125,6 +125,14 @@ function switchStudioTab(tabId) {
         if (typeof initDirectorStudio === "function") {
             initDirectorStudio();
         }
+    } else if (tabId === "youtube") {
+        const btnYt = document.getElementById("tab-btn-youtube");
+        const wsYt = document.getElementById("workspace-youtube");
+        if (btnYt) btnYt.classList.add("active");
+        if (wsYt) wsYt.classList.add("active");
+        if (typeof loadYoutubePublishPackOnStartup === "function") {
+            loadYoutubePublishPackOnStartup(false);
+        }
     } else if (tabId === "v4") {
         const btnV4 = document.getElementById("tab-btn-v4");
         const wsV4 = document.getElementById("workspace-v4");
