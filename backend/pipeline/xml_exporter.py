@@ -1157,9 +1157,10 @@ def export_premiere_fcp_xml(
     # Ensure at least 10 clips if raw_input directory has footage
     if len(v1_clips) < ensure_min_clips and RAW_INPUT_DIR.exists():
         existing_names = {Path(c.get("path", "")).name for c in v1_clips if c.get("path")}
+        from backend.config import SUPPORTED_VIDEO_EXTS
         raw_vids = sorted([
             f for f in RAW_INPUT_DIR.iterdir()
-            if f.is_file() and f.suffix.lower() in {".mp4", ".mov", ".m4v", ".avi", ".webm"}
+            if f.is_file() and f.suffix.lower() in SUPPORTED_VIDEO_EXTS
         ])
         for f in raw_vids:
             if f.name not in existing_names:

@@ -28,7 +28,8 @@ import numpy as np
 from backend.config import FFMPEG_PATH, FINAL_EXPORT_DIR, MUSIC_DIR
 from backend.pipeline.media_ingest import probe_media
 
-VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv"}
+from backend.config import SUPPORTED_VIDEO_EXTS
+VIDEO_EXTS = SUPPORTED_VIDEO_EXTS
 PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp"}
 
 COLLAGE_LAYOUTS = [

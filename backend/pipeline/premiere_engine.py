@@ -72,7 +72,8 @@ def get_editor_media_pool() -> dict:
     """
     Scans both final_export/ and raw_input/ to populate the Premiere Pro Media Bin.
     """
-    exts = {".mp4", ".mov", ".m4v", ".avi", ".webm"}
+    from backend.config import SUPPORTED_VIDEO_EXTS
+    exts = SUPPORTED_VIDEO_EXTS
     exports = []
     if FINAL_EXPORT_DIR.exists():
         for f in sorted(FINAL_EXPORT_DIR.iterdir()):

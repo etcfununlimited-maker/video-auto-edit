@@ -51,7 +51,10 @@ if not FFMPEG_PATH or not os.path.exists(FFMPEG_PATH):
     FFMPEG_PATH = shutil.which("ffmpeg") or "ffmpeg"
 
 # Supported Media Formats
-SUPPORTED_VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".avi", ".mkv", ".m2ts"}
+SUPPORTED_VIDEO_EXTS = {
+    ".mp4", ".mov", ".m4v", ".webm", ".avi", ".mkv",
+    ".mts", ".m2ts", ".m2t", ".ts", ".avchd", ".mxf", ".mpg", ".mpeg", ".vob",
+}
 SUPPORTED_AUDIO_EXTS = {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"}
 SUPPORTED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 
