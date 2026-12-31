@@ -604,25 +604,30 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
         })
 
         # --- STAGE 0 rea-video STYLE REFERENCE GATE (only when ON toggle enabled) ---
+        auto_pilot = bool(settings.get("auto_bypass_gates", False))
         if settings.get("rea_video_enabled", False):
-            global rea_style_paused, rea_style_decision, rea_style_event
-            rea_style_paused = True
-            rea_style_decision = None
-            rea_style_event = asyncio.Event()
             ref_dir = RAW_INPUT_DIR / "REFERENCE"
             ref_candidates = [str(p) for p in ref_dir.iterdir() if p.is_file()] if ref_dir.exists() else []
-            await broadcast_progress({
-                "type": "rea_style_review",
-                "message": "Do you want to analyze a creator's vlog style and extract its pacing rules (cut pacing, shot types, audio rhythm, captions, and timecodes) and output VIDEO.md + report.html?",
-                "reference_candidates": ref_candidates,
-            })
-            try:
-                await rea_style_event.wait()
-            except (asyncio.CancelledError, GeneratorExit):
+            if auto_pilot:
+                dec = {"analyze": True, "reference_path": ref_candidates[0] if ref_candidates else ""}
+                print("[Auto-Pilot] Stage 0 rea-video gate bypassed automatically.")
+            else:
+                global rea_style_paused, rea_style_decision, rea_style_event
+                rea_style_paused = True
+                rea_style_decision = None
+                rea_style_event = asyncio.Event()
+                await broadcast_progress({
+                    "type": "rea_style_review",
+                    "message": "Do you want to analyze a creator's vlog style and extract its pacing rules (cut pacing, shot types, audio rhythm, captions, and timecodes) and output VIDEO.md + report.html?",
+                    "reference_candidates": ref_candidates,
+                })
+                try:
+                    await rea_style_event.wait()
+                except (asyncio.CancelledError, GeneratorExit):
+                    rea_style_paused = False
+                    raise
                 rea_style_paused = False
-                raise
-            rea_style_paused = False
-            dec = rea_style_decision or {"analyze": False}
+                dec = rea_style_decision or {"analyze": False}
             if dec.get("analyze", False):
                 ref_path = (dec.get("reference_path") or "").strip()
                 if not ref_path and ref_candidates:
@@ -657,25 +662,29 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             from backend.pipeline.video_collage_engine import plan_auto_video_collages
             s0_plan = await asyncio.to_thread(plan_auto_video_collages, video_only_s0, 4.0)
             if s0_plan.get("eligible_clips", 0) > 0:
-                global stage0_vc_paused, stage0_vc_decision, stage0_vc_event, stage0_vc_plan_data
-                stage0_vc_paused = True
-                stage0_vc_decision = None
-                stage0_vc_event = asyncio.Event()
-                stage0_vc_plan_data = s0_plan
-                await broadcast_progress({
-                    "type": "stage0_vc_review",
-                    **s0_plan
-                })
-                try:
-                    await stage0_vc_event.wait()
-                except (asyncio.CancelledError, GeneratorExit):
+                if auto_pilot:
+                    chosen_vc_count = s0_plan.get("target_count", 0)
+                    print(f"[Auto-Pilot] Pre-Stage-1 Video Collage gate bypassed -> using recommended {chosen_vc_count}.")
+                else:
+                    global stage0_vc_paused, stage0_vc_decision, stage0_vc_event, stage0_vc_plan_data
+                    stage0_vc_paused = True
+                    stage0_vc_decision = None
+                    stage0_vc_event = asyncio.Event()
+                    stage0_vc_plan_data = s0_plan
+                    await broadcast_progress({
+                        "type": "stage0_vc_review",
+                        **s0_plan
+                    })
+                    try:
+                        await stage0_vc_event.wait()
+                    except (asyncio.CancelledError, GeneratorExit):
+                        stage0_vc_paused = False
+                        stage0_vc_plan_data = None
+                        raise
                     stage0_vc_paused = False
+                    chosen_vc_count = stage0_vc_decision if stage0_vc_decision is not None else s0_plan.get("target_count", 0)
                     stage0_vc_plan_data = None
-                    raise
-                stage0_vc_paused = False
-                chosen_vc_count = stage0_vc_decision if stage0_vc_decision is not None else s0_plan.get("target_count", 0)
                 current_project["selected_video_collage_count"] = max(0, min(20, int(chosen_vc_count)))
-                stage0_vc_plan_data = None
                 if active_cancellation_requested:
                     current_project["is_processing"] = False
                     return
@@ -911,39 +920,46 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
 
             # Stage 3 Retake & Filler Review Pause Gate (only pause when retakes, fillers, or >1s silences are found)
             if len(all_retake_items) > 0 or (total_fillers_cnt + total_silences_gt1s_cnt) > 0:
-                global stage3_paused, stage3_decision_payload, stage3_decision_event, stage3_review_data
-                stage3_paused = True
-                stage3_decision_payload = None
-                stage3_decision_event = asyncio.Event()
-                stage3_review_data = {
-                    "retakes_count": len(all_retake_items),
-                    "fillers_count": total_fillers_cnt,
-                    "silences_gt1s_count": total_silences_gt1s_cnt,
-                    "total_saved_sec": total_saved_g3,
-                    "retakes": all_retake_items,
-                    "fillers_and_silences": list(all_filler_sil_items),
-                }
-                current_project["last_stage3_review_data"] = stage3_review_data
-                await update_grid("grid_silence", "in_progress", 95, 0, 0, f"Found {len(all_retake_items)} retakes, {total_fillers_cnt} fillers & {total_silences_gt1s_cnt} silences (>1s) — Awaiting approval", 16)
-                await broadcast_progress({
-                    "type": "stage3_retake_review",
-                    **stage3_review_data
-                })
-                try:
-                    await stage3_decision_event.wait()
-                except (asyncio.CancelledError, GeneratorExit):
+                if auto_pilot:
+                    approved_filler_ids_set = None
+                    approved_silence_ids_set = None
+                    approve_fillers_flag = True
+                    approved_retake_ids = {r.get("id") for r in all_retake_items if r.get("id") is not None}
+                    print(f"[Auto-Pilot] Stage 3 gate bypassed -> auto-approved {len(approved_retake_ids)} retakes & {total_fillers_cnt + total_silences_gt1s_cnt} fillers/silences.")
+                else:
+                    global stage3_paused, stage3_decision_payload, stage3_decision_event, stage3_review_data
+                    stage3_paused = True
+                    stage3_decision_payload = None
+                    stage3_decision_event = asyncio.Event()
+                    stage3_review_data = {
+                        "retakes_count": len(all_retake_items),
+                        "fillers_count": total_fillers_cnt,
+                        "silences_gt1s_count": total_silences_gt1s_cnt,
+                        "total_saved_sec": total_saved_g3,
+                        "retakes": all_retake_items,
+                        "fillers_and_silences": list(all_filler_sil_items),
+                    }
+                    current_project["last_stage3_review_data"] = stage3_review_data
+                    await update_grid("grid_silence", "in_progress", 95, 0, 0, f"Found {len(all_retake_items)} retakes, {total_fillers_cnt} fillers & {total_silences_gt1s_cnt} silences (>1s) — Awaiting approval", 16)
+                    await broadcast_progress({
+                        "type": "stage3_retake_review",
+                        **stage3_review_data
+                    })
+                    try:
+                        await stage3_decision_event.wait()
+                    except (asyncio.CancelledError, GeneratorExit):
+                        stage3_paused = False
+                        stage3_review_data = None
+                        raise
                     stage3_paused = False
                     stage3_review_data = None
-                    raise
-                stage3_paused = False
-                stage3_review_data = None
-                if active_cancellation_requested:
-                    current_project["is_processing"] = False
-                    return
-                approved_filler_ids_set = None
-                approved_silence_ids_set = None
-                if stage3_decision_payload:
-                    approve_fillers_flag = bool(stage3_decision_payload.get("approve_fillers", True))
+                    if active_cancellation_requested:
+                        current_project["is_processing"] = False
+                        return
+                    approved_filler_ids_set = None
+                    approved_silence_ids_set = None
+                    if stage3_decision_payload:
+                        approve_fillers_flag = bool(stage3_decision_payload.get("approve_fillers", True))
                     approved_retake_ids = set(stage3_decision_payload.get("approved_retake_ids", []))
                     if stage3_decision_payload.get("approved_filler_ids") is not None:
                         approved_filler_ids_set = set(stage3_decision_payload.get("approved_filler_ids") or [])
@@ -1046,28 +1062,32 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
         detected_lts = await asyncio.to_thread(detect_location_lower_thirds, lt_words, lt_srt)
         approved_lts = []
         if detected_lts and not active_cancellation_requested:
-            global lt_paused, lt_decision_payload, lt_decision_event, lt_review_data
-            lt_paused = True
-            lt_decision_payload = None
-            lt_decision_event = asyncio.Event()
-            lt_review_data = {"items": detected_lts, "count": len(detected_lts)}
-            await update_grid("grid_captions", "in_progress", 96, 0, 0, f"Detected {len(detected_lts)} Location Lower-Thirds — Awaiting approval/edits", 4)
-            await broadcast_progress({
-                "type": "lower_thirds_review",
-                **lt_review_data,
-            })
-            try:
-                await lt_decision_event.wait()
-            except (asyncio.CancelledError, GeneratorExit):
+            if auto_pilot:
+                approved_lts = detected_lts
+                print(f"[Auto-Pilot] Stage 8 Lower-Thirds gate bypassed -> auto-approved {len(approved_lts)} lower-thirds.")
+            else:
+                global lt_paused, lt_decision_payload, lt_decision_event, lt_review_data
+                lt_paused = True
+                lt_decision_payload = None
+                lt_decision_event = asyncio.Event()
+                lt_review_data = {"items": detected_lts, "count": len(detected_lts)}
+                await update_grid("grid_captions", "in_progress", 96, 0, 0, f"Detected {len(detected_lts)} Location Lower-Thirds — Awaiting approval/edits", 4)
+                await broadcast_progress({
+                    "type": "lower_thirds_review",
+                    **lt_review_data,
+                })
+                try:
+                    await lt_decision_event.wait()
+                except (asyncio.CancelledError, GeneratorExit):
+                    lt_paused = False
+                    lt_review_data = None
+                    raise
                 lt_paused = False
                 lt_review_data = None
-                raise
-            lt_paused = False
-            lt_review_data = None
-            if active_cancellation_requested:
-                current_project["is_processing"] = False
-                return
-            approved_lts = lt_decision_payload if lt_decision_payload is not None else detected_lts
+                if active_cancellation_requested:
+                    current_project["is_processing"] = False
+                    return
+                approved_lts = lt_decision_payload if lt_decision_payload is not None else detected_lts
             await update_grid("grid_captions", "completed", 100, 0, 0, f"Approved {len([x for x in approved_lts if x.get('enabled', True)])} Location Lower-Thirds", 4)
         current_project["approved_lower_thirds"] = approved_lts
 
@@ -1130,30 +1150,36 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
         # STAGE 11 PAUSE GATE: Premiere Pro XML / Master Render Decision Gate
         # =========================================================================
         global stage11_paused, stage11_decision, stage11_decision_event
-        stage11_paused = True
-        stage11_decision = None
-        stage11_decision_event = asyncio.Event()
-
-        await broadcast_progress({
-            "type": "stage11_pause_decision",
-            "title": "Stage 11 Complete: Premiere Pro XML or Master Render?",
-            "message": "AI Director Storyline & Sequence Orchestration (Stage 11) is complete! Would you like to generate a Premiere Pro FCP-XML (.xml) sequence and Subtitles (.srt) to edit inside Premiere Pro, or proceed to Stage 12 to render the final 1080p master movie?",
-            "current_grid": "grid_agent",
-            "next_grid": "grid_render",
-            "total_clips": len(valid_files)
-        })
-
-        await update_grid("grid_agent", "completed", 100, 0, 0, "Stage 11 complete — Paused: Awaiting Premiere Pro XML or Master Render decision", 0)
-
-        print("[Stage 11 Pause Gate] Pipeline paused after Stage 11. Waiting for user decision (xml_srt vs render)...")
-        try:
-            await stage11_decision_event.wait()
-        except (asyncio.CancelledError, GeneratorExit):
+        if auto_pilot:
             stage11_paused = False
-            raise
+            stage11_decision = "xml_srt"
+            await update_grid("grid_agent", "completed", 100, 0, 0, "Stage 11 complete — Auto-Pilot proceeding straight to XML, SRT & YouTube Publish Pack", 0)
+            print("[Auto-Pilot] Stage 11 Pause Gate bypassed -> auto-selected 'xml_srt'")
+        else:
+            stage11_paused = True
+            stage11_decision = None
+            stage11_decision_event = asyncio.Event()
 
-        stage11_paused = False
-        print(f"[Stage 11 Pause Gate] User decision received: '{stage11_decision}'")
+            await broadcast_progress({
+                "type": "stage11_pause_decision",
+                "title": "Stage 11 Complete: Premiere Pro XML or Master Render?",
+                "message": "AI Director Storyline & Sequence Orchestration (Stage 11) is complete! Would you like to generate a Premiere Pro FCP-XML (.xml) sequence and Subtitles (.srt) to edit inside Premiere Pro, or proceed to Stage 12 to render the final 1080p master movie?",
+                "current_grid": "grid_agent",
+                "next_grid": "grid_render",
+                "total_clips": len(valid_files)
+            })
+
+            await update_grid("grid_agent", "completed", 100, 0, 0, "Stage 11 complete — Paused: Awaiting Premiere Pro XML or Master Render decision", 0)
+
+            print("[Stage 11 Pause Gate] Pipeline paused after Stage 11. Waiting for user decision (xml_srt vs render)...")
+            try:
+                await stage11_decision_event.wait()
+            except (asyncio.CancelledError, GeneratorExit):
+                stage11_paused = False
+                raise
+
+            stage11_paused = False
+            print(f"[Stage 11 Pause Gate] User decision received: '{stage11_decision}'")
 
         if active_cancellation_requested:
             current_project["is_processing"] = False

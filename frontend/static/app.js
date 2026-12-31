@@ -1987,6 +1987,15 @@ async function startPipelineProcess(customSettings = null) {
         console.error("Sync error:", e);
     }
 
+    // Exception Mode (Auto-Pilot): Skip Media Audit & all decision popups
+    const autoPilotChk = document.getElementById("chk-autopilot-skip-gates");
+    if (autoPilotChk && autoPilotChk.checked) {
+        pendingAuditCustomSettings = { ...(customSettings || {}), auto_bypass_gates: true };
+        showToast("⚡ Auto-Pilot ON: Skipping all decision popups & running straight to XML + YT Thumbnails...", "info");
+        await executePipelineAfterAudit();
+        return;
+    }
+
     // Pop up Full Media Audit & Edit Plan Confirmation Modal first
     await openMediaAuditModal(customSettings);
 }
@@ -3945,7 +3954,35 @@ window.renderInlineYoutubePublishPack = renderInlineYoutubePublishPack;
 window.loadYoutubePublishPackOnStartup = loadYoutubePublishPackOnStartup;
 window.openYoutubePublishPackFromAnywhere = openYoutubePublishPackFromAnywhere;
 
+function toggleAutoPilotSkipGates(enabled) {
+    try {
+        localStorage.setItem("v5_autopilot_skip_gates", enabled ? "1" : "0");
+    } catch (_) {}
+    fetch("/api/project/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ auto_bypass_gates: Boolean(enabled) }),
+    }).catch(() => {});
+    if (typeof showToast === "function") {
+        showToast(
+            enabled
+                ? "⚡ Auto-Pilot ON: All decision popups will be bypassed straight to completion + YT Thumbnails."
+                : "Auto-Pilot OFF: Decision gates will pause for review.",
+            "info"
+        );
+    }
+}
+window.toggleAutoPilotSkipGates = toggleAutoPilotSkipGates;
+
 document.addEventListener("DOMContentLoaded", () => {
+    const chk = document.getElementById("chk-autopilot-skip-gates");
+    if (chk) {
+        try {
+            if (localStorage.getItem("v5_autopilot_skip_gates") === "1") {
+                chk.checked = true;
+            }
+        } catch (_) {}
+    }
     loadYoutubePublishPackOnStartup(false);
 });
 
