@@ -17,9 +17,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-RAW_INPUT_DIR = BASE_DIR / "raw_input"
-FINAL_EXPORT_DIR = BASE_DIR / "final_export"
+from backend.config import FINAL_EXPORT_DIR, RAW_INPUT_DIR
+
 THUMB_DIR = FINAL_EXPORT_DIR / "THUMBNAIL_CHOICES"
 
 _FACE_CASCADE: Optional[cv2.CascadeClassifier] = None
@@ -43,10 +42,20 @@ def _detect_face_center(img_bgr: np.ndarray) -> Optional[tuple[float, float, flo
     scale = min(1.0, 640.0 / max(w, h))
     small = cv2.resize(img_bgr, (max(1, int(w * scale)), max(1, int(h * scale))))
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-    faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(28, 28))
+    faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=7, minSize=(36, 36))
     if len(faces) == 0:
         return None
-    fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
+    # Filter out obvious non-skin false positives (e.g. car speedometers, printed signs)
+    hsv_small = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    valid_faces = []
+    for (fx, fy, fw, fh) in faces:
+        roi = hsv_small[fy:fy + fh, fx:fx + fw]
+        skin_mask = ((roi[..., 0] <= 25) | (roi[..., 0] >= 165)) & (roi[..., 1] >= 25) & (roi[..., 1] <= 220) & (roi[..., 2] >= 50)
+        if float(skin_mask.mean()) >= 0.18:
+            valid_faces.append((fx, fy, fw, fh))
+    if not valid_faces:
+        return None
+    fx, fy, fw, fh = max(valid_faces, key=lambda f: f[2] * f[3])
     sh, sw = small.shape[:2]
     return ((fx + fw / 2.0) / sw, (fy + fh / 2.0) / sh, fw / sw)
 
@@ -170,12 +179,20 @@ def _extract_locations_and_keywords(
             seen_loc.add(m.lower())
             locations.append(m.title())
 
-    # Check transcript_text for known Indian travel / temple / airport landmarks
+    # Check transcript_text for known Indian travel / temple / airport / Ladakh landmarks
     low_tr = (transcript_text or "").lower()
-    for place in ["Delhi", "T1 Airport", "Ayodhya", "Ayodhya Dham", "Ram Mandir", "Hanuman Garhi", "Saryu", "Gorakhpur", "Varanasi", "Kashi", "Ganga", "Siliguri", "Gangtok"]:
-        if place.lower() in low_tr and place.lower() not in seen_loc:
+    for place in [
+        "Leh", "Ladakh", "Pangong", "Nubra", "Khardung La", "Shanti Stupa", "Magnetic Hill",
+        "Diskit", "Turtuk", "Thiksey", "Hemis", "T1 Airport", "Delhi",
+        "Ayodhya", "Ayodhya Dham", "Ram Mandir", "Hanuman Garhi", "Saryu", "Gorakhpur",
+        "Varanasi", "Kashi", "Ganga", "Siliguri", "Gangtok",
+    ]:
+        if re.search(rf"\b{re.escape(place.lower())}\b", low_tr) and place.lower() not in seen_loc:
             seen_loc.add(place.lower())
             locations.append(place)
+    if "leh" in seen_loc and "ladakh" not in seen_loc:
+        seen_loc.add("ladakh")
+        locations.append("Ladakh")
 
     keywords = []
     low = low_tr + " " + (title_text or "").lower()
