@@ -3497,13 +3497,32 @@ function updateStage11ExportProgress(data) {
     if (data.step && stepLabel) {
         stepLabel.innerText = `Step ${data.step} of ${data.total_steps || 5}: ${data.message || ""}`;
     }
-    const clipPill = document.getElementById("stage11-export-clip-pill");
-    if (clipPill) {
-        if (data.clip_progress) {
-            clipPill.style.display = "block";
-            clipPill.innerText = data.clip_name ? `🎞️ ${data.clip_progress} • ${data.clip_name}` : `🎞️ ${data.clip_progress}`;
-        } else {
-            clipPill.style.display = "none";
+    const clipNameEl = document.getElementById("stage11-active-clip-name");
+    const clipPctEl = document.getElementById("stage11-active-clip-pct");
+    const clipBarEl = document.getElementById("stage11-active-clip-bar");
+    const clipFeedEl = document.getElementById("stage11-clip-feed");
+    if (data.clip_progress || data.clip_name) {
+        let cPct = data.clip_pct;
+        if (cPct === undefined && data.clip_progress) {
+            const m = String(data.clip_progress).match(/(\d+)\s*\/\s*(\d+)/);
+            if (m && parseInt(m[2], 10) > 0) {
+                cPct = Math.round((parseInt(m[1], 10) / parseInt(m[2], 10)) * 100);
+            }
+        }
+        cPct = Math.min(100, Math.max(0, Number(cPct || 0)));
+        if (clipNameEl) clipNameEl.innerText = data.clip_name ? `🎞️ ${data.clip_name}` : `🎞️ ${data.clip_progress}`;
+        if (clipPctEl) clipPctEl.innerText = `${data.clip_progress || ""} (${cPct}%)`.trim();
+        if (clipBarEl) clipBarEl.style.width = `${cPct}%`;
+        if (clipFeedEl && data.clip_name && window._lastStage11FeedClip !== data.clip_name) {
+            window._lastStage11FeedClip = data.clip_name;
+            const row = document.createElement("div");
+            row.style.cssText = "display:flex;justify-content:space-between;align-items:center;color:#cbd5e1;";
+            row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✓ ${data.clip_name}</span><span style="color:#34d399;margin-left:8px;white-space:nowrap;">${data.clip_progress || ""} (${cPct}%)</span>`;
+            clipFeedEl.appendChild(row);
+            while (clipFeedEl.children.length > 5) {
+                clipFeedEl.removeChild(clipFeedEl.firstChild);
+            }
+            clipFeedEl.scrollTop = clipFeedEl.scrollHeight;
         }
     }
 

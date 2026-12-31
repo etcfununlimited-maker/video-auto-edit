@@ -22,7 +22,7 @@
             </div>
             <div>
                 <h1 class="brand-title">ANIRBAN AUTOMATIONS</h1>
-                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.6.6 PREMIERE-PRO</span>
+                <span class="brand-subtitle">AI AUTO VIDEO EDITOR STUDIO • v5.6.7 PREMIERE-PRO</span>
             </div>
         </div>
         
@@ -1833,8 +1833,15 @@
                 <div style="height: 16px; background: rgba(3, 7, 18, 0.85); border-radius: 8px; overflow: hidden; position: relative;">
                     <div id="stage11-export-progress-bar" style="height: 100%; width: 20%; background: linear-gradient(90deg, #6366f1, #3b82f6, #06b6d4, #10b981); border-radius: 8px; transition: width 0.4s ease; box-shadow: 0 0 20px rgba(56, 189, 248, 0.8);"></div>
                 </div>
-                <div id="stage11-export-clip-pill" style="display: none; margin-top: 10px; padding: 6px 12px; border-radius: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; font-size: 12.5px; font-weight: 700; font-family: 'JetBrains Mono', monospace; text-align: center;">
-                    🎞️ 0 / 0 completed
+                <div id="stage11-export-clip-panel" style="margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(56, 189, 248, 0.35); text-align: left;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+                        <span id="stage11-active-clip-name" style="color: #f8fafc; font-size: 12px; font-weight: 700; font-family: 'JetBrains Mono', monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🎞️ Preparing clip queue...</span>
+                        <span id="stage11-active-clip-pct" style="color: #38bdf8; font-size: 12px; font-weight: 800; font-family: 'JetBrains Mono', monospace; white-space: nowrap;">0 / 0 (0%)</span>
+                    </div>
+                    <div style="height: 8px; background: rgba(3, 7, 18, 0.9); border-radius: 6px; overflow: hidden;">
+                        <div id="stage11-active-clip-bar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #10b981); border-radius: 6px; transition: width 0.25s ease;"></div>
+                    </div>
+                    <div id="stage11-clip-feed" style="margin-top: 8px; max-height: 68px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #94a3b8; font-family: 'JetBrains Mono', monospace;"></div>
                 </div>
             </div>
 
@@ -1948,8 +1955,8 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=5.6.6"></script>
-    <script src="/static/premiere.js?v=5.6.6"></script>
+    <script src="/static/app.js?v=5.6.7"></script>
+    <script src="/static/premiere.js?v=5.6.7"></script>
     <script src="/static/director.js?v=3.3.0"></script>
     <script>
         feather.replace();

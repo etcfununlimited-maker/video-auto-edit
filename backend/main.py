@@ -1208,10 +1208,24 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 key=lambda c: (extract_clip_timestamp(Path(c.get("path", "") if isinstance(c, dict) else c)), Path(c.get("path", "") if isinstance(c, dict) else c).name.lower())
             )
             xml_clips = []
-            for c_info in source_candidates:
+            total_src_c = max(1, len(source_candidates))
+            for idx_c, c_info in enumerate(source_candidates, 1):
                 f_path = c_info.get("path") if isinstance(c_info, dict) else str(c_info)
                 if not f_path:
                     continue
+                if idx_c == 1 or idx_c % 5 == 0 or idx_c == total_src_c:
+                    c_pct = int(round((idx_c / total_src_c) * 100))
+                    await broadcast_progress({
+                        "type": "stage11_export_progress",
+                        "step": 1,
+                        "total_steps": 5,
+                        "percent": min(31, int(20 + (idx_c / total_src_c) * 11)),
+                        "message": f"Scanning & verifying media ({idx_c}/{total_src_c})...",
+                        "clip_progress": f"{idx_c} / {total_src_c} completed",
+                        "clip_name": Path(f_path).name,
+                        "clip_pct": c_pct,
+                        "eta_sec": max(2, int((total_src_c - idx_c) * 0.08))
+                    })
                 m = probe_media(f_path)
                 ext = Path(f_path).suffix.lower()
                 is_img = ext in [".jpg", ".jpeg", ".png", ".heic", ".webp"]
@@ -1302,10 +1316,12 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             def xml_progress_cb(step=2, current=0, total=0, item_name="", label="Clip"):
                 if total > 0:
                     sub_pct = int(40 + (current / max(1, total)) * 45)
+                    clip_pct = int(round((current / max(1, total)) * 100))
                     clip_str = f"{current} / {total} completed"
                     msg_str = f"Rendering {label} {clip_str}: {item_name}" if item_name else f"Rendering {label} {clip_str}"
                 else:
                     sub_pct = 55
+                    clip_pct = 0
                     clip_str = ""
                     msg_str = f"Processing {label}..."
                 try:
@@ -1318,6 +1334,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                             "message": msg_str,
                             "clip_progress": clip_str,
                             "clip_name": item_name,
+                            "clip_pct": clip_pct,
                             "eta_sec": max(2, (total - current) * 4) if total > 0 else 10
                         }),
                         loop
