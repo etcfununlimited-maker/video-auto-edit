@@ -1255,6 +1255,24 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
                     await update_grid("grid_render", "in_progress", 32, 22, 22, "Assembling 30s Journey Highlight Cold Open (HyperFrames Pop-Art Mashup)...", 22)
                     loop_intro = asyncio.get_event_loop()
+                    def intro_progress_cb(pct_i, msg_i):
+                        eff_p = min(44, int(32 + (max(0, min(100, int(pct_i or 0))) / 100.0) * 12))
+                        try:
+                            asyncio.run_coroutine_threadsafe(
+                                broadcast_progress({
+                                    "type": "stage11_export_progress",
+                                    "step": 2,
+                                    "total_steps": 5,
+                                    "percent": eff_p,
+                                    "message": f"30s Journey Highlight: {msg_i}",
+                                    "clip_progress": f"{int(pct_i or 0)}%",
+                                    "clip_name": f"30s Highlight • {msg_i}",
+                                    "clip_pct": int(pct_i or 0),
+                                }),
+                                loop_intro,
+                            )
+                        except Exception:
+                            pass
                     intro_res = await loop_intro.run_in_executor(
                         None,
                         lambda: build_journey_highlight_30s(
@@ -1263,6 +1281,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                             per_clip_keep_segments=current_project.get("per_clip_keep_segments") or {},
                             target_duration=30.0,
                             aspect_ratio=eff_aspect_xml,
+                            progress_callback=intro_progress_cb,
                         )
                     )
                     if intro_res.get("status") == "ok" and intro_res.get("beats"):
@@ -1381,6 +1400,16 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             srt_filename = srt_path.name
 
             # Generate YouTube Publish Pack (5 distinct thumbnails, 5 CTR titles, 1 description, hashtags)
+            await broadcast_progress({
+                "type": "stage11_export_progress",
+                "step": 5,
+                "total_steps": 5,
+                "percent": 97,
+                "message": "Generating 5 YouTube Thumbnails, Chapter Cards & Publish Pack...",
+                "clip_progress": "YouTube Pack",
+                "clip_name": "THUMBNAIL_CHOICES + CHAPTER_CARDS",
+                "clip_pct": 97,
+            })
             yt_pack = {}
             try:
                 from backend.pipeline.youtube_pack import generate_youtube_publish_pack

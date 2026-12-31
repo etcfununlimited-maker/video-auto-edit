@@ -3425,6 +3425,7 @@ function closeStage11DecisionModal() {
 // Live Elapsed Timer & Stage 11 Export Progress Modal
 let stage11ExportTimerInterval = null;
 let stage11ExportStartTime = null;
+let stage11ClipStartTime = null;
 let stage11LastPct = 5;
 let stage11EtaSec = null;
 
@@ -3439,11 +3440,15 @@ function formatEtaDuration(sec) {
 function startStage11ExportTimer() {
     stopStage11ExportTimer();
     stage11ExportStartTime = Date.now();
+    stage11ClipStartTime = Date.now();
     stage11LastPct = 5;
     stage11EtaSec = null;
     const timerEl = document.getElementById("stage11-export-timer");
+    const overallEl = document.getElementById("stage11-overall-timer");
+    const clipTimerEl = document.getElementById("stage11-clip-timer");
     const etaText = document.getElementById("stage11-export-eta");
     if (timerEl) timerEl.innerText = "00:00";
+    if (clipTimerEl) clipTimerEl.innerText = "⏱️ 00:00";
     if (etaText) etaText.innerText = "Calculating...";
 
     stage11ExportTimerInterval = setInterval(() => {
@@ -3452,6 +3457,18 @@ function startStage11ExportTimer() {
         const s = elapsedSec % 60;
         const str = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         if (timerEl) timerEl.innerText = str;
+
+        if (overallEl) {
+            const ov = document.getElementById("overall-elapsed");
+            overallEl.innerText = `Overall ${ov && ov.innerText ? ov.innerText : str}`;
+        }
+
+        if (clipTimerEl && stage11ClipStartTime) {
+            const cSec = Math.floor((Date.now() - stage11ClipStartTime) / 1000);
+            const cm = Math.floor(cSec / 60);
+            const cs = cSec % 60;
+            clipTimerEl.innerText = `⏱️ ${String(cm).padStart(2, '0')}:${String(cs).padStart(2, '0')}`;
+        }
 
         if (etaText) {
             if (stage11EtaSec !== null && stage11EtaSec > 1) {
@@ -3553,6 +3570,9 @@ function updateStage11ExportProgress(data) {
         if (clipBarEl) clipBarEl.style.width = `${cPct}%`;
         if (clipFeedEl && data.clip_name && window._lastStage11FeedClip !== data.clip_name) {
             window._lastStage11FeedClip = data.clip_name;
+            stage11ClipStartTime = Date.now();
+            const clipTimerEl = document.getElementById("stage11-clip-timer");
+            if (clipTimerEl) clipTimerEl.innerText = "⏱️ 00:00";
             const row = document.createElement("div");
             row.style.cssText = "display:flex;justify-content:space-between;align-items:center;color:#cbd5e1;";
             row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✓ ${data.clip_name}</span><span style="color:#34d399;margin-left:8px;white-space:nowrap;">${data.clip_progress || ""} (${cPct}%)</span>`;
