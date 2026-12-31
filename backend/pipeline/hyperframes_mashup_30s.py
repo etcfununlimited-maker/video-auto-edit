@@ -794,6 +794,8 @@ def build_hyperframes_mashup_30s(
     photo_scores.sort(reverse=True)
     cutout_files: list[str] = []
     for idx, (_, pf) in enumerate(photo_scores[:5], 1):
+        if progress_callback:
+            progress_callback(10 + idx * 4, f"Cutout {idx}/5: {pf}")
         dst = assets / "cutouts" / f"cutout_{idx:02d}.png"
         if _make_sticker_cutout(assets / "photos" / pf, dst):
             cutout_files.append(dst.name)
@@ -812,6 +814,8 @@ def build_hyperframes_mashup_30s(
                 best_s, tot_d, sc = fut.result()
                 if tot_d >= 0.8:
                     scored_vids.append((sc, vp, best_s, tot_d))
+                if progress_callback and (total_vids <= 20 or done_cnt % 3 == 0 or done_cnt == total_vids):
+                    progress_callback(30 + int((done_cnt / max(1, total_vids)) * 40), f"Scored {done_cnt}/{total_vids}: {vp.name}")
                 if done_cnt % 10 == 0 or done_cnt == total_vids:
                     print(f"[Stage 11 Mashup] Scored {done_cnt}/{total_vids} clips ({vp.name})", flush=True)
             except Exception:

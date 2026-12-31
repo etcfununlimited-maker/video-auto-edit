@@ -1254,6 +1254,16 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 try:
                     from backend.pipeline.journey_highlight_30s import build_journey_highlight_30s
                     await update_grid("grid_render", "in_progress", 32, 22, 22, "Assembling 30s Journey Highlight Cold Open (HyperFrames Pop-Art Mashup)...", 22)
+                    await broadcast_progress({
+                        "type": "stage11_export_progress",
+                        "step": 2,
+                        "total_steps": 5,
+                        "percent": 32,
+                        "message": "30s Journey Highlight: Initializing HyperFrames & scoring clips...",
+                        "clip_progress": "Initializing",
+                        "clip_name": "30s Highlight • Starting",
+                        "clip_pct": 5,
+                    })
                     loop_intro = asyncio.get_event_loop()
                     def intro_progress_cb(pct_i, msg_i):
                         eff_p = min(44, int(32 + (max(0, min(100, int(pct_i or 0))) / 100.0) * 12))

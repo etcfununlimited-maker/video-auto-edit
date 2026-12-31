@@ -3463,7 +3463,7 @@ function startStage11ExportTimer() {
             overallEl.innerText = `Overall ${ov && ov.innerText ? ov.innerText : str}`;
         }
 
-        if (clipTimerEl && stage11ClipStartTime) {
+        if (clipTimerEl && stage11ClipStartTime && !window._stage11ClipDone) {
             const cSec = Math.floor((Date.now() - stage11ClipStartTime) / 1000);
             const cm = Math.floor(cSec / 60);
             const cs = cSec % 60;
@@ -3565,6 +3565,7 @@ function updateStage11ExportProgress(data) {
             }
         }
         cPct = Math.min(100, Math.max(0, Number(cPct || 0)));
+        window._stage11ClipDone = (cPct >= 100);
         if (clipNameEl) clipNameEl.innerText = data.clip_name ? `🎞️ ${data.clip_name}` : `🎞️ ${data.clip_progress}`;
         if (clipPctEl) clipPctEl.innerText = `${data.clip_progress || ""} (${cPct}%)`.trim();
         if (clipBarEl) clipBarEl.style.width = `${cPct}%`;
