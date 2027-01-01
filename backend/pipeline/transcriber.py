@@ -46,6 +46,7 @@ PHONETIC_GLOSSARY_REPLACEMENTS = {
     "ariti": "Aditi",
     "adithi": "Aditi",
     "aadi thi": "Aditi",
+    "khadi aai thi": "aur yeh Aditi",
     "aadhi aadhi": "Aditi",
     "lelada": "Leh Ladakh",
     "le laga": "Leh Ladakh",
@@ -91,47 +92,79 @@ def apply_hinglish_meaning_fix(words_list: list[dict], trip_keywords: str = "") 
     if not cleaned:
         return cleaned
 
-    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    def _apply_fixed_text(target_words: list[dict], fixed_text: str) -> list[dict]:
+        fixed_tokens = fixed_text.split()
+        if fixed_tokens and abs(len(fixed_tokens) - len(target_words)) <= max(2, int(len(target_words) * 0.15)):
+            if len(fixed_tokens) == len(target_words):
+                for w_obj, tok in zip(target_words, fixed_tokens):
+                    w_obj["word"] = tok
+                    w_obj["word_roman"] = tok
+                return target_words
+            t0 = target_words[0]["start"]
+            t1 = target_words[-1]["end"]
+            span = max(0.1, t1 - t0)
+            remapped = []
+            for idx, tok in enumerate(fixed_tokens):
+                s = round(t0 + span * (idx / len(fixed_tokens)), 3)
+                e = round(t0 + span * ((idx + 1) / len(fixed_tokens)), 3)
+                remapped.append({
+                    "id": idx,
+                    "word": tok,
+                    "word_roman": tok,
+                    "word_devanagari": hinglish_to_devanagari_word(tok),
+                    "start": s,
+                    "end": e,
+                    "probability": 0.92,
+                    "is_filler": tok.lower().strip(".,!?;:\"'") in COMMON_FILLER_WORDS,
+                    "deleted": False,
+                })
+            return remapped
+        return target_words
+
+    raw_sentence = " ".join(w["word"] for w in cleaned)
+    llm_prompt = (
+        "Fix ONLY obvious ASR phonetic/spelling errors in this Romanized Hinglish travel vlog transcript "
+        "(e.g., place names like Leh Ladakh, Jamia Masjid, Barista, food like croissant, thukpa, matar mushroom, "
+        "names like Aditi, Anirban, and broken Hindi-English words). Keep the exact same word count and order "
+        "wherever possible, do NOT translate Hindi to English or English to Hindi, and output ONLY the corrected text:\n\n"
+        f"{raw_sentence}"
+    )
+
+    # 1. Try 100% Offline Local Ollama first (zero API cost)
+    ollama_used = False
+    try:
+        req_tags = urllib.request.Request("http://127.0.0.1:11434/api/tags", method="GET")
+        with urllib.request.urlopen(req_tags, timeout=0.6) as resp_t:
+            tags_data = json.loads(resp_t.read().decode("utf-8"))
+            models = tags_data.get("models") or []
+            if models:
+                local_model = models[0].get("name")
+                payload_ol = json.dumps({"model": local_model, "prompt": llm_prompt, "stream": False}).encode("utf-8")
+                req_gen = urllib.request.Request(
+                    "http://127.0.0.1:11434/api/generate",
+                    data=payload_ol,
+                    headers={"Content-Type": "application/json"},
+                    method="POST"
+                )
+                with urllib.request.urlopen(req_gen, timeout=15) as resp_g:
+                    gen_data = json.loads(resp_g.read().decode("utf-8"))
+                    fixed_ol = (gen_data.get("response") or "").strip()
+                    if fixed_ol:
+                        cleaned = _apply_fixed_text(cleaned, fixed_ol)
+                        ollama_used = True
+    except Exception:
+        pass
+
+    # 2. Optional Gemini API pass (only if Ollama wasn't available AND key is configured)
+    api_key = None if ollama_used else (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
     if api_key:
         try:
             from google import genai
             client = genai.Client(api_key=api_key)
-            raw_sentence = " ".join(w["word"] for w in cleaned)
-            prompt = (
-                "Fix ONLY obvious ASR phonetic/spelling errors in this Romanized Hinglish travel vlog transcript "
-                "(e.g., place names like Leh Ladakh, Jamia Masjid, Barista, food like croissant, thukpa, matar mushroom, "
-                "names like Aditi, Anirban, and broken Hindi-English words). Keep the exact same word count and order "
-                "wherever possible, do NOT translate Hindi to English or English to Hindi, and output ONLY the corrected text:\n\n"
-                f"{raw_sentence}"
-            )
-            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+            resp = client.models.generate_content(model="gemini-2.5-flash", contents=llm_prompt)
             fixed_text = (getattr(resp, "text", "") or "").strip()
-            fixed_tokens = fixed_text.split()
-            if fixed_tokens and abs(len(fixed_tokens) - len(cleaned)) <= max(2, int(len(cleaned) * 0.15)):
-                if len(fixed_tokens) == len(cleaned):
-                    for w_obj, tok in zip(cleaned, fixed_tokens):
-                        w_obj["word"] = tok
-                        w_obj["word_roman"] = tok
-                else:
-                    t0 = cleaned[0]["start"]
-                    t1 = cleaned[-1]["end"]
-                    span = max(0.1, t1 - t0)
-                    remapped = []
-                    for idx, tok in enumerate(fixed_tokens):
-                        s = round(t0 + span * (idx / len(fixed_tokens)), 3)
-                        e = round(t0 + span * ((idx + 1) / len(fixed_tokens)), 3)
-                        remapped.append({
-                            "id": idx,
-                            "word": tok,
-                            "word_roman": tok,
-                            "word_devanagari": hinglish_to_devanagari_word(tok),
-                            "start": s,
-                            "end": e,
-                            "probability": 0.92,
-                            "is_filler": tok.lower().strip(".,!?;:\"'") in COMMON_FILLER_WORDS,
-                            "deleted": False,
-                        })
-                    cleaned = remapped
+            if fixed_text:
+                cleaned = _apply_fixed_text(cleaned, fixed_text)
         except Exception as e:
             print(f"Gemini Hinglish Meaning-Fix skipped: {e}")
 
@@ -515,48 +548,92 @@ def transcribe_video(
         except Exception as e:
             print(f"Whisper transcription error ({active_tier}): {e}")
 
-    # Combined mode: if Oriserve Prime returned very few words on long speech or low avg prob, supplement with IndicWhisper
+    # Combined mode: 100% Offline Name-Aware Voting (Oriserve Prime + AI4Bharat/vistaar)
     if active_tier == "combined-hinglish" and len(audio_norm) > 0 and INDIC_VISTAAR_DIR.exists():
-        avg_prob = (sum(w.get("probability", 0.0) for w in words_list) / len(words_list)) if words_list else 0.0
-        if len(words_list) < 3 or avg_prob < 0.45:
-            try:
-                m_ind = get_whisper_model("indic-vistaar")
-                segs_i, _ = m_ind.transcribe(
-                    audio_norm,
-                    beam_size=1,
-                    word_timestamps=True,
-                    vad_filter=True,
-                    vad_parameters=dict(min_silence_duration_ms=400),
-                    language="hi",
-                    condition_on_previous_text=False,
-                    task="transcribe",
-                )
-                ind_words = []
-                wid = 0
-                for seg in segs_i:
-                    for w in (getattr(seg, "words", None) or []):
-                        rw = w.word.strip()
-                        if not rw or ARABIC_URDU_CHAR_REGEX.search(rw):
-                            continue
-                        w_dev = rw if is_devanagari(rw) else hinglish_to_devanagari_word(rw)
-                        w_rom = devanagari_to_hinglish_word(rw) if is_devanagari(rw) else rw
-                        act = w_dev if script_mode == "devanagari" else w_rom
-                        ind_words.append({
-                            "id": wid,
-                            "word": act,
-                            "word_roman": w_rom,
-                            "word_devanagari": w_dev,
-                            "start": round(w.start, 3),
-                            "end": round(w.end, 3),
-                            "probability": round(w.probability, 2),
-                            "is_filler": act.lower().strip(".,!?;:\"'") in COMMON_FILLER_WORDS,
+        try:
+            m_ind = get_whisper_model("indic-vistaar")
+            segs_i, _ = m_ind.transcribe(
+                audio_norm,
+                beam_size=1,
+                word_timestamps=True,
+                vad_filter=True,
+                vad_parameters=dict(min_silence_duration_ms=400),
+                language="hi",
+                condition_on_previous_text=False,
+                task="transcribe",
+            )
+            ind_words = []
+            wid = 0
+            for seg in segs_i:
+                for w in (getattr(seg, "words", None) or []):
+                    rw = w.word.strip()
+                    if not rw or ARABIC_URDU_CHAR_REGEX.search(rw):
+                        continue
+                    w_dev = rw if is_devanagari(rw) else hinglish_to_devanagari_word(rw)
+                    w_rom = devanagari_to_hinglish_word(rw) if is_devanagari(rw) else rw
+                    act = w_dev if script_mode == "devanagari" else w_rom
+                    ind_words.append({
+                        "id": wid,
+                        "word": act,
+                        "word_roman": w_rom,
+                        "word_devanagari": w_dev,
+                        "start": round(w.start, 3),
+                        "end": round(w.end, 3),
+                        "probability": round(w.probability, 2),
+                        "is_filler": act.lower().strip(".,!?;:\"'") in COMMON_FILLER_WORDS,
+                        "deleted": False,
+                    })
+                    wid += 1
+
+            avg_prob = (sum(w.get("probability", 0.0) for w in words_list) / len(words_list)) if words_list else 0.0
+            if len(words_list) < 3 or (avg_prob < 0.45 and len(ind_words) > len(words_list)):
+                words_list = ind_words
+            elif ind_words and words_list:
+                # Name-Aware Timestamp Voting: IndicWhisper overrides Oriserve on Indian proper nouns/places
+                PROPER_NOUN_TARGETS = {
+                    "adithi": "Aditi", "aditi": "Aditi", "aditee": "Aditi",
+                    "anirban": "Anirban", "anirbaan": "Anirban",
+                    "leh": "Leh", "ladakh": "Ladakh", "ladaakh": "Ladakh",
+                    "thukpa": "Thukpa", "thupka": "Thukpa",
+                    "barista": "Barista", "varishta": "Barista",
+                    "jamia": "Jamia", "jaamiyaa": "Jamia", "masjid": "Masjid",
+                    "pangong": "Pangong", "nubra": "Nubra", "khardung": "Khardung",
+                    "matar": "Matar", "masharoom": "mushroom", "mushroom": "mushroom",
+                }
+                for iw in ind_words:
+                    iw_clean = iw["word"].lower().strip(".,!?;:\"'")
+                    if iw_clean not in PROPER_NOUN_TARGETS:
+                        continue
+                    canon = PROPER_NOUN_TARGETS[iw_clean]
+                    overlap_idxs = [
+                        idx_w for idx_w, ow in enumerate(words_list)
+                        if ow["end"] > iw["start"] - 0.15 and ow["start"] < iw["end"] + 0.15
+                    ]
+                    if not overlap_idxs:
+                        continue
+                    already_has = any(
+                        words_list[idx_w]["word"].lower().strip(".,!?;:\"'") == canon.lower()
+                        for idx_w in overlap_idxs
+                    )
+                    if not already_has and len(overlap_idxs) <= 2:
+                        first_idx = overlap_idxs[0]
+                        last_idx = overlap_idxs[-1]
+                        merged_word = {
+                            "id": words_list[first_idx]["id"],
+                            "word": canon,
+                            "word_roman": canon,
+                            "word_devanagari": hinglish_to_devanagari_word(canon),
+                            "start": min(words_list[first_idx]["start"], iw["start"]),
+                            "end": max(words_list[last_idx]["end"], iw["end"]),
+                            "probability": max(0.85, iw.get("probability", 0.85)),
+                            "is_filler": False,
                             "deleted": False,
-                        })
-                        wid += 1
-                if len(ind_words) > len(words_list):
-                    words_list = ind_words
-            except Exception as e:
-                print(f"IndicWhisper fallback skipped: {e}")
+                        }
+                        words_list = words_list[:first_idx] + [merged_word] + words_list[last_idx + 1:]
+                for idx_re, w_re in enumerate(words_list):
+                    w_re["id"] = idx_re
+        except Exception as e:
+            print(f"IndicWhisper Name-Aware Voting skipped: {e}")
 
     # 1. Apply Meaning-Fix + custom phonetic travel glossary
     if words_list:
