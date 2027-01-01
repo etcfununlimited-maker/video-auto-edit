@@ -89,13 +89,133 @@ CAPTION_STYLES = {
         "fontsize": 42,
         "primary_color": "&H00FFFF00",      # Electric Cyan
         "highlight_color": "&H00FF00FF",    # Neon Magenta
-        "outline_color": "&H00220033",
+        "outline_color": "&H00000000",
         "back_color": "&H00000000",
         "outline": 4,
-        "shadow": 0,
+        "shadow": 2,
         "bold": -1,
         "alignment": 2,
-        "margin_v": 80
+        "margin_v": 85
+    },
+    # 17 Free HyperFrames Registry Caption Styles
+    "caption-highlight": {
+        "name": "HyperFrames Highlight (TikTok Red Sweep)",
+        "fontname": "Outfit", "fontsize": 50,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H004517FF",
+        "outline_color": "&H00000000", "back_color": "&HC03812DF",
+        "outline": 5, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-pill-karaoke": {
+        "name": "HyperFrames Pill Karaoke",
+        "fontname": "Poppins", "fontsize": 46,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H00F8BD38",
+        "outline_color": "&H001E293B", "back_color": "&HC00F172A",
+        "outline": 4, "shadow": 2, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-editorial-emphasis": {
+        "name": "HyperFrames Editorial Emphasis",
+        "fontname": "Playfair Display", "fontsize": 48,
+        "primary_color": "&H00F8FAFC", "highlight_color": "&H008AE6FD",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 3, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-parallax-layers": {
+        "name": "HyperFrames Parallax Layers",
+        "fontname": "Instrument Serif", "fontsize": 58,
+        "primary_color": "&H004444EF", "highlight_color": "&H00FFFFFF",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 4, "shadow": 4, "bold": -1, "alignment": 2, "margin_v": 95
+    },
+    "caption-kinetic-slam": {
+        "name": "HyperFrames Kinetic Slam",
+        "fontname": "Montserrat", "fontsize": 56,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H0015CCFA",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 6, "shadow": 3, "bold": -1, "alignment": 5, "margin_v": 90
+    },
+    "caption-clip-wipe": {
+        "name": "HyperFrames Clip Wipe",
+        "fontname": "Poppins", "fontsize": 48,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H00F755A8",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 4, "shadow": 2, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-weight-shift": {
+        "name": "HyperFrames Weight Shift",
+        "fontname": "Montserrat", "fontsize": 46,
+        "primary_color": "&H00E2E8F0", "highlight_color": "&H0099D334",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 3, "shadow": 2, "bold": -1, "alignment": 2, "margin_v": 85
+    },
+    "caption-gradient-fill": {
+        "name": "HyperFrames Gradient Fill",
+        "fontname": "Outfit", "fontsize": 50,
+        "primary_color": "&H000B9EF5", "highlight_color": "&H005E3FF4",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 5, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-neon-glow": {
+        "name": "HyperFrames Neon Glow",
+        "fontname": "Outfit", "fontsize": 48,
+        "primary_color": "&H00EED322", "highlight_color": "&H00B672F4",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 4, "shadow": 4, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-neon-accent": {
+        "name": "HyperFrames Neon Accent",
+        "fontname": "Poppins", "fontsize": 48,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H0047E0FD",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 4, "shadow": 4, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-glitch-rgb": {
+        "name": "HyperFrames Glitch RGB",
+        "fontname": "JetBrains Mono", "fontsize": 44,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H00EE22FF",
+        "outline_color": "&H004444EF", "back_color": "&H00000000",
+        "outline": 4, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 85
+    },
+    "caption-matrix-decode": {
+        "name": "HyperFrames Matrix Decode",
+        "fontname": "JetBrains Mono", "fontsize": 44,
+        "primary_color": "&H0080DE4A", "highlight_color": "&H00FFFFFF",
+        "outline_color": "&H00000000", "back_color": "&H80001800",
+        "outline": 4, "shadow": 2, "bold": -1, "alignment": 2, "margin_v": 85
+    },
+    "caption-emoji-pop": {
+        "name": "HyperFrames Emoji Pop",
+        "fontname": "Outfit", "fontsize": 50,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H0000F0FF",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 5, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-particle-burst": {
+        "name": "HyperFrames Particle Burst",
+        "fontname": "Outfit", "fontsize": 50,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H00D4A8F9",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 5, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-texture": {
+        "name": "HyperFrames Texture",
+        "fontname": "Anton", "fontsize": 56,
+        "primary_color": "&H001673F9", "highlight_color": "&H0047E0FD",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 5, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-blend-difference": {
+        "name": "HyperFrames Blend Difference",
+        "fontname": "Montserrat", "fontsize": 52,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H0000FFFF",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 5, "shadow": 2, "bold": -1, "alignment": 2, "margin_v": 90
+    },
+    "caption-camera-follow": {
+        "name": "HyperFrames Camera Follow",
+        "fontname": "Outfit", "fontsize": 52,
+        "primary_color": "&H00FFFFFF", "highlight_color": "&H0015CCFA",
+        "outline_color": "&H00000000", "back_color": "&H00000000",
+        "outline": 5, "shadow": 3, "bold": -1, "alignment": 2, "margin_v": 90
     },
     "cinematic": {
         "name": "Cinematic Clean",
@@ -335,22 +455,25 @@ def generate_ass_subtitles(
     output_path: str = None,
     face_boxes: list[dict] = None,
     cuts: list[dict] = None,
-    video_path: str = None
+    video_path: str = None,
+    style_names: list[str] = None
 ) -> str:
     """
-    Creates an ASS subtitle script with dynamic HyperFrame 4-Quadrant animations:
-    - 4-Quadrant Dynamic Placement: Bottom, Left, Right, Top
-    - Kinetic Motion: Zoom-In, Fly-In-Left, Fly-In-Right, Fly-Up, Drop-Top
-    - Strict Face-Safe Protection: Captions & animations NEVER cover or intersect the speaker's face!
-    - Neon highlight color burst & contextual emoji inserts
-    - Re-maps timestamps to post-cut timeline when cuts are provided
+    Creates an ASS subtitle script with dynamic HyperFrame 4-Quadrant animations.
+    Supports single style (style_name) or rotating multiple styles (style_names)
+    across chunks in a single video!
     """
     # Synchronize words to post-edit timeline if cuts are present
     active_words = remap_words_to_edited_timeline(words, cuts)
 
-    style = CAPTION_STYLES.get(style_name, CAPTION_STYLES["hyperframe_kinetic"]).copy()
+    active_style_keys = [s for s in (style_names or []) if s in CAPTION_STYLES]
+    if not active_style_keys:
+        active_style_keys = [style_name if style_name in CAPTION_STYLES else "hyperframe_kinetic"]
+
+    style = CAPTION_STYLES[active_style_keys[0]].copy()
     if not output_path:
-        output_path = str(EXPORTS_DIR / f"captions_{style_name}.ass")
+        tag = "multi" if len(active_style_keys) > 1 else active_style_keys[0]
+        output_path = str(EXPORTS_DIR / f"captions_{tag}.ass")
 
     # Resolve video dimensions for frame-accurate placement
     v_w = 1920
@@ -374,6 +497,16 @@ def generate_ass_subtitles(
     style["alignment"] = safe_info["alignment"]
     style["margin_v"] = safe_info["margin_v"]
 
+    style_lines = [
+        f"Style: Default,{style['fontname']},{style['fontsize']},{style['primary_color']},{style['highlight_color']},{style['outline_color']},{style['outline_color']},{style['bold']},0,0,0,100,100,1,0,1,{style['outline']},{style['shadow']},{style['alignment']},20,20,{style['margin_v']},1",
+        f"Style: HyperActive,{style['fontname']},{int(style['fontsize']*1.12)},{style['highlight_color']},{style['primary_color']},{style['outline_color']},{style['outline_color']},{style['bold']},0,0,0,110,110,1,0,1,{style['outline']+1},{style['shadow']+1},{style['alignment']},20,20,{style['margin_v']},1",
+    ]
+    for idx_s, skey in enumerate(active_style_keys):
+        st = CAPTION_STYLES[skey]
+        style_lines.append(
+            f"Style: HFStyle_{idx_s},{st['fontname']},{st['fontsize']},{st['primary_color']},{st['highlight_color']},{st['outline_color']},{st['back_color']},{st['bold']},0,0,0,100,100,1,0,1,{st['outline']},{st['shadow']},{safe_info['alignment']},20,20,{safe_info['margin_v']},1"
+        )
+
     ass_header = f"""[Script Info]
 Title: Auto Video Editor Hyperframe Dynamic Captions
 ScriptType: v4.00+
@@ -385,8 +518,7 @@ PlayResY: {v_h}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{style['fontname']},{style['fontsize']},{style['primary_color']},{style['highlight_color']},{style['outline_color']},{style['outline_color']},{style['bold']},0,0,0,100,100,1,0,1,{style['outline']},{style['shadow']},{style['alignment']},20,20,{style['margin_v']},1
-Style: HyperActive,{style['fontname']},{int(style['fontsize']*1.12)},{style['highlight_color']},{style['primary_color']},{style['outline_color']},{style['outline_color']},{style['bold']},0,0,0,110,110,1,0,1,{style['outline']+1},{style['shadow']+1},{style['alignment']},20,20,{style['margin_v']},1
+{chr(10).join(style_lines)}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -406,11 +538,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if curr_chunk:
         chunks.append(curr_chunk)
 
-    use_dynamic_quadrants = (style_name in ("hyperframe_kinetic", "youtube_create", "hormozi", "mrbeast"))
+    use_dynamic_quadrants = True
 
     for chunk_idx, chunk in enumerate(chunks):
         if not chunk:
             continue
+        # Rotate through all selected styles across chunks
+        s_idx = chunk_idx % len(active_style_keys)
+        chunk_style_key = active_style_keys[s_idx]
+        chunk_style = CAPTION_STYLES[chunk_style_key]
+        ass_style_name = f"HFStyle_{s_idx}"
+
         c_text = " ".join(w["word"] for w in chunk)
         emoji_badge = detect_context_emoji(c_text)
         emoji_prefix = f"{emoji_badge} " if emoji_badge else ""
@@ -426,12 +564,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             video_w=v_w,
             video_h=v_h
         ) if use_dynamic_quadrants else {
-            "alignment": style["alignment"],
+            "alignment": chunk_style["alignment"],
             "anim_type": "standard",
             "pos_x": v_w // 2,
-            "pos_y": v_h - style["margin_v"],
+            "pos_y": v_h - chunk_style["margin_v"],
             "from_x": v_w // 2,
-            "from_y": v_h - style["margin_v"]
+            "from_y": v_h - chunk_style["margin_v"]
         }
 
         # Create individual word-level pop events so each word bounces on screen
@@ -442,12 +580,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             line_parts = []
             for j, w in enumerate(chunk):
                 if j == i:
-                    # Active word: Dynamic kinetic zoom-in bounce with electric neon highlight in BOLD
-                    pop_tag = "{\\b1\\c" + style["highlight_color"] + "\\t(0,80,\\fscx135\\fscy135)\\t(80,180,\\fscx100\\fscy100)}"
-                    line_parts.append(f"{pop_tag}{w['word'].upper()}{{\\rDefault\\b1}}")
+                    pop_tag = "{\\b1\\c" + chunk_style["highlight_color"] + "\\t(0,80,\\fscx135\\fscy135)\\t(80,180,\\fscx100\\fscy100)}"
+                    line_parts.append(f"{pop_tag}{w['word'].upper()}{{\\r{ass_style_name}\\b1}}")
                 else:
-                    # Inactive word: crisp brilliant white in BOLD
-                    line_parts.append(f"{{\\b1\\c{style['primary_color']}}}{w['word'].upper()}")
+                    line_parts.append(f"{{\\b1\\c{chunk_style['primary_color']}}}{w['word'].upper()}")
 
             # Motion tag based on anim_type:
             # Word 0 executes the entry animation (fly or zoom); subsequent words hold steady at target position
@@ -462,7 +598,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 motion_tag = f"{{\\an{info['alignment']}\\pos({info['pos_x']},{info['pos_y']})}}"
 
             full_line = f"{motion_tag}{emoji_prefix}" + " ".join(line_parts)
-            events.append(f"Dialogue: 0,{format_ass_time(w_start)},{format_ass_time(w_end)},Default,,0,0,0,,{full_line}")
+            events.append(f"Dialogue: 0,{format_ass_time(w_start)},{format_ass_time(w_end)},{ass_style_name},,0,0,0,,{full_line}")
 
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(ass_header + "\n".join(events))

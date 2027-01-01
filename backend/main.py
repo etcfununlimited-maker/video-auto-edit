@@ -1030,11 +1030,13 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
 
         # --- GRID 8: Kinetic Animated Hyperframe Captions ---
         caption_style_setting = settings.get("caption_style", "hyperframe_kinetic")
+        caption_styles_active = settings.get("caption_styles_active") or []
         captions_active = enabled_grids.get("grid_captions", True) and str(caption_style_setting).lower() not in ("none", "off", "disabled", "false", "")
 
         if captions_active:
             caption_style = caption_style_setting
-            await update_grid("grid_captions", "in_progress", 60, 3, 4, f"Compiling HyperFrame 4-Quadrant Face-Safe Captions ({caption_style})", 6)
+            style_summary = f"Rotating {len(caption_styles_active)} styles" if len(caption_styles_active) > 1 else caption_style
+            await update_grid("grid_captions", "in_progress", 60, 3, 4, f"Compiling HyperFrame 4-Quadrant Face-Safe Captions ({style_summary})", 6)
             from backend.pipeline.hyperframe_captions import extract_face_timeline
             face_boxes = await asyncio.to_thread(extract_face_timeline, active_clip)
             if "transcript" in current_project and current_project["transcript"]:
@@ -1044,7 +1046,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 style_name=caption_style,
                 face_boxes=face_boxes,
                 cuts=current_project["cuts"],
-                video_path=active_clip
+                video_path=active_clip,
+                style_names=caption_styles_active
             )
             srt_path = generate_srt_subtitles(transcript.get("words", []), cuts=current_project["cuts"])
             current_project["ass_path"] = ass_path
@@ -3752,6 +3755,7 @@ def get_color_presets():
 class ProjectSettingsPayload(BaseModel):
     color_grade: Optional[str] = None
     caption_style: Optional[str] = None
+    caption_styles_active: Optional[list[str]] = None
     aspect_ratio: Optional[str] = None
     audio_enhance: Optional[bool] = None
     auto_duck: Optional[bool] = None
