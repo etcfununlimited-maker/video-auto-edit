@@ -77,7 +77,20 @@ def build_trip_context_prompt(trip_keywords: str = "") -> str:
         return f"{base} Extra context: {trip_keywords.strip()}"
     return base
 
-def apply_hinglish_meaning_fix(words_list: list[dict], trip_keywords: str = "") -> list[dict]:
+def detect_ollama_model() -> str:
+    """Returns the first available local Ollama model name (e.g. 'qwen2.5:3b') or '' if offline/unavailable."""
+    try:
+        req_tags = urllib.request.Request("http://127.0.0.1:11434/api/tags", method="GET")
+        with urllib.request.urlopen(req_tags, timeout=0.6) as resp_t:
+            tags_data = json.loads(resp_t.read().decode("utf-8"))
+            models = tags_data.get("models") or []
+            if models:
+                return str(models[0].get("name") or "")
+    except Exception:
+        pass
+    return ""
+
+def apply_hinglish_meaning_fix(words_list: list[dict], trip_keywords: str = "", ollama_info: dict = None) -> list[dict]:
     """
     Timestamp-Safe Hinglish Meaning-Fix Pass.
     1. Strips Whisper prompt-leak tokens (e.g. 'nan').
@@ -133,25 +146,25 @@ def apply_hinglish_meaning_fix(words_list: list[dict], trip_keywords: str = "") 
     # 1. Try 100% Offline Local Ollama first (zero API cost)
     ollama_used = False
     try:
-        req_tags = urllib.request.Request("http://127.0.0.1:11434/api/tags", method="GET")
-        with urllib.request.urlopen(req_tags, timeout=0.6) as resp_t:
-            tags_data = json.loads(resp_t.read().decode("utf-8"))
-            models = tags_data.get("models") or []
-            if models:
-                local_model = models[0].get("name")
-                payload_ol = json.dumps({"model": local_model, "prompt": llm_prompt, "stream": False}).encode("utf-8")
-                req_gen = urllib.request.Request(
-                    "http://127.0.0.1:11434/api/generate",
-                    data=payload_ol,
-                    headers={"Content-Type": "application/json"},
-                    method="POST"
-                )
-                with urllib.request.urlopen(req_gen, timeout=15) as resp_g:
-                    gen_data = json.loads(resp_g.read().decode("utf-8"))
-                    fixed_ol = (gen_data.get("response") or "").strip()
-                    if fixed_ol:
-                        cleaned = _apply_fixed_text(cleaned, fixed_ol)
-                        ollama_used = True
+        local_model = detect_ollama_model()
+        if local_model:
+            if ollama_info is not None:
+                ollama_info["model"] = local_model
+            payload_ol = json.dumps({"model": local_model, "prompt": llm_prompt, "stream": False}).encode("utf-8")
+            req_gen = urllib.request.Request(
+                "http://127.0.0.1:11434/api/generate",
+                data=payload_ol,
+                headers={"Content-Type": "application/json"},
+                method="POST"
+            )
+            with urllib.request.urlopen(req_gen, timeout=45) as resp_g:
+                gen_data = json.loads(resp_g.read().decode("utf-8"))
+                fixed_ol = (gen_data.get("response") or "").strip()
+                if fixed_ol:
+                    cleaned = _apply_fixed_text(cleaned, fixed_ol)
+                    ollama_used = True
+                    if ollama_info is not None:
+                        ollama_info["applied"] = True
     except Exception:
         pass
 
@@ -636,9 +649,10 @@ def transcribe_video(
             print(f"IndicWhisper Name-Aware Voting skipped: {e}")
 
     # 1. Apply Meaning-Fix + custom phonetic travel glossary
+    ollama_info = {"model": "", "applied": False}
     if words_list:
         if active_tier == "combined-hinglish":
-            words_list = apply_hinglish_meaning_fix(words_list, trip_keywords=trip_keywords)
+            words_list = apply_hinglish_meaning_fix(words_list, trip_keywords=trip_keywords, ollama_info=ollama_info)
         else:
             words_list = apply_phonetic_glossary(words_list)
 
@@ -671,6 +685,8 @@ def transcribe_video(
         "word_count": len(words_list),
         "filler_count": sum(1 for w in words_list if w.get("is_filler")),
         "forced_alignment_applied": True,
+        "ollama_cleanup_model": ollama_info.get("model", ""),
+        "ollama_cleanup_applied": bool(ollama_info.get("applied", False)),
         "words": words_list,
         "sentences": sentences_list,
         "full_text": " ".join(w["word"] for w in words_list)

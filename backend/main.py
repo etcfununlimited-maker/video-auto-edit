@@ -707,16 +707,22 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
         needs_stt = enabled_grids.get("grid_transcribe", True) or enabled_grids.get("grid_captions", True) or enabled_grids.get("grid_silence", True)
         if needs_stt:
             selected_lang = settings.get("language", "auto")
-            model_tier = settings.get("model_tier", "large-v3")
+            model_tier = settings.get("model_tier", "large-v3-turbo")
             script_mode = settings.get("script_mode", "roman")
+            from backend.pipeline.transcriber import detect_ollama_model
+            active_ollama = detect_ollama_model() if model_tier == "combined-hinglish" else ""
             if model_tier in ("large-v3", "large_v3", "youtube_full", "gold_standard"):
                 tier_label = "YouTube Gold Standard (Large-v3 Full 1.55B)"
             elif model_tier in ("large-v3-turbo", "studio_pro", "youtube_turbo"):
                 tier_label = "YouTube Studio (Large-v3-Turbo)"
-            elif model_tier in ("google-usm", "google"):
-                tier_label = "Google YouTube USM"
+            elif model_tier == "oriserve-prime":
+                tier_label = "Oriserve Prime (2B)"
+            elif model_tier == "indic-vistaar":
+                tier_label = "AI4Bharat/vistaar (IndicWhisper)"
+            elif model_tier == "combined-hinglish":
+                tier_label = f"Combined + Correcting through Ollama ({active_ollama or 'Offline'})"
             else:
-                tier_label = "Fast Draft (Base)"
+                tier_label = model_tier
             await update_grid("grid_transcribe", "in_progress", 10, 8, 12, f"Transcribing ({selected_lang.upper()} • {tier_label}) with Forced Alignment", 38)
             video_only_files = [
                 vf for vf in valid_files
@@ -732,13 +738,14 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                         break
                     pct_stt = min(98, max(10, int(((idx_stt + 1) / total_v_stt) * 95)))
                     rem_stt = max(1, (total_v_stt - idx_stt - 1) * 2)
+                    ollama_note = f" • Correcting through Ollama ({active_ollama})" if active_ollama else ""
                     await update_grid(
                         "grid_transcribe",
                         "in_progress",
                         pct_stt,
                         2,
                         rem_stt,
-                        f"Transcribing {idx_stt + 1}/{total_v_stt}: {Path(vf_stt).name}",
+                        f"Transcribing {idx_stt + 1}/{total_v_stt}: {Path(vf_stt).name}{ollama_note}",
                         28 + rem_stt,
                     )
                     tr_clip = await asyncio.to_thread(
@@ -763,7 +770,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                 transcript = await asyncio.to_thread(transcribe_video, active_clip, language=selected_lang, model_tier=model_tier, script_mode=script_mode)
             current_project["transcript"] = transcript
             st_status = "completed" if enabled_grids.get("grid_transcribe", True) else "skipped"
-            detail_st = f"Transcribed {transcript['word_count']} words ({transcript['detected_lang'].upper()})" if enabled_grids.get("grid_transcribe", True) else "Bypassed by toggle (Used internal word sync)"
+            detail_st = f"Transcribed {transcript['word_count']} words ({transcript['detected_lang'].upper()}){' • Corrected through Ollama (' + active_ollama + ')' if active_ollama else ''}" if enabled_grids.get("grid_transcribe", True) else "Bypassed by toggle (Used internal word sync)"
             await update_grid("grid_transcribe", st_status, 100, 0, 0, detail_st, 28)
         else:
             transcript = {"words": [], "word_count": 0, "detected_lang": "none"}
@@ -1357,17 +1364,19 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
             })
 
             loop = asyncio.get_event_loop()
+            active_tier_s11 = current_project.get("settings", {}).get("model_tier", "large-v3-turbo")
+            ollama_tag_s11 = " • Correcting through Ollama" if active_tier_s11 == "combined-hinglish" else ""
             def xml_progress_cb(step=2, current=0, total=0, item_name="", label="Clip"):
                 if total > 0:
                     sub_pct = int(40 + (current / max(1, total)) * 45)
                     clip_pct = int(round((current / max(1, total)) * 100))
                     clip_str = f"{current} / {total} completed"
-                    msg_str = f"Rendering {label} {clip_str}: {item_name}" if item_name else f"Rendering {label} {clip_str}"
+                    msg_str = f"Rendering {label} {clip_str}: {item_name}{ollama_tag_s11}" if item_name else f"Rendering {label} {clip_str}{ollama_tag_s11}"
                 else:
                     sub_pct = 55
                     clip_pct = 0
                     clip_str = ""
-                    msg_str = f"Processing {label}..."
+                    msg_str = f"Processing {label}{ollama_tag_s11}..."
                 try:
                     asyncio.run_coroutine_threadsafe(
                         broadcast_progress({
@@ -1377,7 +1386,7 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                             "percent": sub_pct,
                             "message": msg_str,
                             "clip_progress": clip_str,
-                            "clip_name": item_name,
+                            "clip_name": f"{item_name}{ollama_tag_s11}" if item_name else label,
                             "clip_pct": clip_pct,
                             "eta_sec": max(15, int(s11_est_total_sec * (1.0 - sub_pct / 100.0)))
                         }),
@@ -1400,7 +1409,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     render_caption_mov=bool(current_project.get("render_caption_mov", True)),
                     lower_thirds=current_project.get("approved_lower_thirds") or [],
                     progress_callback=xml_progress_cb,
-                    caption_styles_active=current_project.get("settings", {}).get("caption_styles_active")
+                    caption_styles_active=current_project.get("settings", {}).get("caption_styles_active"),
+                    model_tier=current_project.get("settings", {}).get("model_tier", "large-v3-turbo")
                 )
             )
 
