@@ -2125,10 +2125,11 @@ async function executePipelineDirect(customSettings = null) {
         edit_mode: effectiveEditMode,
         target_duration: activeTargetDuration || null,
         language: document.getElementById("language-select") ? document.getElementById("language-select").value : "auto",
-        model_tier: (document.getElementById("toolbar-model-select") ? document.getElementById("toolbar-model-select").value : (document.getElementById("model-tier-select") ? document.getElementById("model-tier-select").value : "large-v3-turbo")),
+        model_tier: (document.getElementById("model-tier-select") ? document.getElementById("model-tier-select").value : (document.getElementById("toolbar-model-select") ? document.getElementById("toolbar-model-select").value : "large-v3-turbo")),
         script_mode: currentTranscriptScript,
         color_grade: activeColorPreset,
         aspect_ratio: activeAspectRatio,
+        caption_styles_active: (typeof activeCaptionStylesSet !== "undefined") ? Array.from(activeCaptionStylesSet) : ["caption-editorial-emphasis", "caption-camera-follow"],
         caption_style: (document.getElementById("chk-burn-captions") && !document.getElementById("chk-burn-captions").checked) 
             ? "none" 
             : (activeCaptionStyle || (document.getElementById("caption-style-select") ? document.getElementById("caption-style-select").value : "hyperframe_kinetic")),
@@ -2273,10 +2274,11 @@ async function restartPipelineProcess() {
         edit_mode: effectiveEditMode,
         target_duration: activeTargetDuration || null,
         language: document.getElementById("language-select") ? document.getElementById("language-select").value : "auto",
-        model_tier: (document.getElementById("toolbar-model-select") ? document.getElementById("toolbar-model-select").value : (document.getElementById("model-tier-select") ? document.getElementById("model-tier-select").value : "large-v3")),
+        model_tier: (document.getElementById("model-tier-select") ? document.getElementById("model-tier-select").value : (document.getElementById("toolbar-model-select") ? document.getElementById("toolbar-model-select").value : "large-v3-turbo")),
         script_mode: currentTranscriptScript,
         color_grade: activeColorPreset,
         aspect_ratio: activeAspectRatio,
+        caption_styles_active: (typeof activeCaptionStylesSet !== "undefined") ? Array.from(activeCaptionStylesSet) : ["caption-editorial-emphasis", "caption-camera-follow"],
         caption_style: (document.getElementById("chk-burn-captions") && !document.getElementById("chk-burn-captions").checked) 
             ? "none" 
             : (activeCaptionStyle || (document.getElementById("caption-style-select") ? document.getElementById("caption-style-select").value : "hyperframe_kinetic")),
