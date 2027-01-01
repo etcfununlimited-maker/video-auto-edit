@@ -740,9 +740,15 @@ def render_hormuzi_overlay_mov(
         out_p.write_text(full_text, encoding="utf-8")
 
     # If short (<= 180s), render in one pass
+    fonts_dir = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+    fonts_opt = ""
+    if fonts_dir.exists():
+        esc_fdir = str(fonts_dir.resolve()).replace("\\", "/").replace(":", r"\:")
+        fonts_opt = f":fontsdir='{esc_fdir}'"
+
     if mov_dur <= 180.0:
         escaped_ass = str(ass_path.resolve()).replace("\\", "/").replace(":", r"\:")
-        vf_arg = "ass=filename=" + chr(39) + escaped_ass + chr(39) + ":alpha=1"
+        vf_arg = "ass=filename=" + chr(39) + escaped_ass + chr(39) + fonts_opt + ":alpha=1"
         cmd = [
             FFMPEG_PATH, "-y",
             "-threads", "0",
@@ -778,7 +784,7 @@ def render_hormuzi_overlay_mov(
         def render_chunk_worker(c_def):
             c_ass, c_mov, c_dur = c_def
             esc = str(c_ass.resolve()).replace("\\", "/").replace(":", r"\:")
-            vf = f"ass=filename=\'{esc}\':alpha=1"
+            vf = f"ass=filename=\'{esc}\'{fonts_opt}:alpha=1"
             cmd_c = [
                 FFMPEG_PATH, "-y",
                 "-threads", "0",
@@ -1630,7 +1636,8 @@ def export_premiere_fcp_xml(
 
         clipitem_v3 = ET.SubElement(track_v3, "clipitem", id="clipitem-v3-captions-1")
         ET.SubElement(clipitem_v3, "masterclipid").text = "masterclip-captions-1"
-        ET.SubElement(clipitem_v3, "name").text = "Captions: Hormozi Kinetic Dynamic Overlay"
+        v3_label = ("Captions: " + " + ".join(caption_styles_active)) if caption_styles_active else "Captions: Hormozi Kinetic Dynamic Overlay"
+        ET.SubElement(clipitem_v3, "name").text = v3_label
         ET.SubElement(clipitem_v3, "enabled").text = "TRUE"
         ET.SubElement(clipitem_v3, "duration").text = str(total_frames)
 
