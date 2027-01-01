@@ -172,7 +172,7 @@ const HYPERFRAMES_CAPTION_STYLES = [
   }
 ];
 
-let activeCaptionStylesSet = new Set(["caption-highlight", "caption-parallax-layers"]);
+let activeCaptionStylesSet = new Set(["caption-editorial-emphasis", "caption-camera-follow"]);
 
 function initCaptionStylesStudio() {
   const grid = document.getElementById("caption-styles-grid");
