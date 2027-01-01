@@ -1399,7 +1399,8 @@ async def run_pipeline_task(selected_files: List[str], settings: dict):
                     video_collage_count=int(current_project.get("selected_video_collage_count", 0) or 0),
                     render_caption_mov=bool(current_project.get("render_caption_mov", True)),
                     lower_thirds=current_project.get("approved_lower_thirds") or [],
-                    progress_callback=xml_progress_cb
+                    progress_callback=xml_progress_cb,
+                    caption_styles_active=current_project.get("settings", {}).get("caption_styles_active")
                 )
             )
 

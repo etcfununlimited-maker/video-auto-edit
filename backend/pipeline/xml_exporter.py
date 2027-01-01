@@ -617,7 +617,8 @@ def render_hormuzi_overlay_mov(
     width: int = 1920,
     height: int = 1080,
     fps: int = 30,
-    output_path: str = None
+    output_path: str = None,
+    caption_styles_active: list[str] = None
 ) -> str:
     """
     Renders an animated transparent QuickTime MOV (QuickTime Animation with 32-bit alpha)
@@ -671,7 +672,8 @@ def render_hormuzi_overlay_mov(
             style_name="hormozi",
             output_path=str(ass_path),
             cuts=None,
-            video_path=None
+            video_path=None,
+            style_names=caption_styles_active
         )
     else:
         ass_path.write_text(
@@ -1127,7 +1129,8 @@ def export_premiere_fcp_xml(
     render_caption_mov: bool = True,
     lower_thirds: list[dict] = None,
     include_social_cta: bool = True,
-    progress_callback = None
+    progress_callback = None,
+    caption_styles_active: list[str] = None
 ) -> str:
     """
     Generates a full, 100% broadcast-compliant Apple Final Cut Pro XML (xmeml version 4/5)
@@ -1609,7 +1612,7 @@ def export_premiere_fcp_xml(
     ET.SubElement(track_v3, "enabled").text = "TRUE"
     ET.SubElement(track_v3, "locked").text = "FALSE"
 
-    hormuzi_mov_path = render_hormuzi_overlay_mov(v1_clips, width=width, height=height, fps=fps) if render_caption_mov else ""
+    hormuzi_mov_path = render_hormuzi_overlay_mov(v1_clips, width=width, height=height, fps=fps, caption_styles_active=caption_styles_active) if render_caption_mov else ""
     if hormuzi_mov_path and Path(hormuzi_mov_path).exists():
         meta_mov = probe_media(hormuzi_mov_path)
         mov_actual_dur = float(meta_mov.get("duration", 0.0))
