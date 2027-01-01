@@ -36,8 +36,106 @@ PHONETIC_GLOSSARY_REPLACEMENTS = {
     "kashmiri gate": "Kashmere Gate",
     "kangaro": "Kangra",
     "dallar": "Dalal",
-    "coffee": "kafi"
+    "coffee": "kafi",
+    "cross home": "croissant",
+    "crosshon": "croissant",
+    "crosshom": "croissant",
+    "dhukka": "thukpa",
+    "gukka": "thukpa",
+    "thukka": "thukpa",
+    "ariti": "Aditi",
+    "adithi": "Aditi",
+    "aadi thi": "Aditi",
+    "aadhi aadhi": "Aditi",
+    "lelada": "Leh Ladakh",
+    "le laga": "Leh Ladakh",
+    "leh laga": "Leh Ladakh",
+    "lelagaa": "Leh Ladakh",
+    "ladaque": "Ladakh",
+    "barishta": "Barista",
+    "butter roadies": "butter rotis",
+    "sildaman rol": "cinnamon roll",
+    "head clear": "eclair",
+    "help leyar": "eclair"
 }
+
+MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+ORISERVE_PRIME_DIR = MODELS_DIR / "oriserve-prime-ct2"
+INDIC_VISTAAR_DIR = MODELS_DIR / "indicwhisper-vistaar-ct2"
+
+def build_trip_context_prompt(trip_keywords: str = "") -> str:
+    """Builds a dynamic Trip Context initial_prompt for Whisper/Hinglish ASR."""
+    base = (
+        "Namaste dosto, welcome to our Indian road trip and travel vlog in Hinglish (Hindi + English). "
+        "Speakers: Anirban, Aditi. "
+        "Common places & food: Leh, Ladakh, Leh Market, Mall Road, Jamia Masjid Leh Ladakh, Pangong Tso, "
+        "Nubra Valley, Khardung La, Barista, croissant, veg thukpa, mutton momos, matar mushroom, "
+        "butter roti, garlic cheese, eclair, cinnamon roll, kafi accha, Full On Throttle."
+    )
+    if trip_keywords and trip_keywords.strip():
+        return f"{base} Extra context: {trip_keywords.strip()}"
+    return base
+
+def apply_hinglish_meaning_fix(words_list: list[dict], trip_keywords: str = "") -> list[dict]:
+    """
+    Timestamp-Safe Hinglish Meaning-Fix Pass.
+    1. Strips Whisper prompt-leak tokens (e.g. 'nan').
+    2. Applies Gemini LLM Hinglish meaning-correction if GEMINI_API_KEY / GOOGLE_API_KEY is configured,
+       preserving exact word timestamps when word count matches or via proportional alignment.
+    3. Applies phonetic glossary fixes.
+    """
+    if not words_list:
+        return words_list
+
+    cleaned = [w for w in words_list if w.get("word", "").strip(".,!?;:\"'").lower() != "nan"]
+    if not cleaned:
+        return cleaned
+
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if api_key:
+        try:
+            from google import genai
+            client = genai.Client(api_key=api_key)
+            raw_sentence = " ".join(w["word"] for w in cleaned)
+            prompt = (
+                "Fix ONLY obvious ASR phonetic/spelling errors in this Romanized Hinglish travel vlog transcript "
+                "(e.g., place names like Leh Ladakh, Jamia Masjid, Barista, food like croissant, thukpa, matar mushroom, "
+                "names like Aditi, Anirban, and broken Hindi-English words). Keep the exact same word count and order "
+                "wherever possible, do NOT translate Hindi to English or English to Hindi, and output ONLY the corrected text:\n\n"
+                f"{raw_sentence}"
+            )
+            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+            fixed_text = (getattr(resp, "text", "") or "").strip()
+            fixed_tokens = fixed_text.split()
+            if fixed_tokens and abs(len(fixed_tokens) - len(cleaned)) <= max(2, int(len(cleaned) * 0.15)):
+                if len(fixed_tokens) == len(cleaned):
+                    for w_obj, tok in zip(cleaned, fixed_tokens):
+                        w_obj["word"] = tok
+                        w_obj["word_roman"] = tok
+                else:
+                    t0 = cleaned[0]["start"]
+                    t1 = cleaned[-1]["end"]
+                    span = max(0.1, t1 - t0)
+                    remapped = []
+                    for idx, tok in enumerate(fixed_tokens):
+                        s = round(t0 + span * (idx / len(fixed_tokens)), 3)
+                        e = round(t0 + span * ((idx + 1) / len(fixed_tokens)), 3)
+                        remapped.append({
+                            "id": idx,
+                            "word": tok,
+                            "word_roman": tok,
+                            "word_devanagari": hinglish_to_devanagari_word(tok),
+                            "start": s,
+                            "end": e,
+                            "probability": 0.92,
+                            "is_filler": tok.lower().strip(".,!?;:\"'") in COMMON_FILLER_WORDS,
+                            "deleted": False,
+                        })
+                    cleaned = remapped
+        except Exception as e:
+            print(f"Gemini Hinglish Meaning-Fix skipped: {e}")
+
+    return apply_phonetic_glossary(cleaned)
 
 _WHISPER_MODELS = {}
 
@@ -108,15 +206,36 @@ def get_transcription_engines_catalog() -> list[dict]:
 
 def get_whisper_model(model_size: str = "large-v3-turbo"):
     """
-    Loads YouTube Studio Faster-Whisper model from local cache.
-    Strictly locked to large-v3-turbo.
+    Loads the selected Faster-Whisper / CTranslate2 model from local cache.
+    Supports large-v3-turbo, oriserve-prime, and indic-vistaar.
     """
     global _WHISPER_MODELS
-    actual_size = "large-v3-turbo"
+    if model_size in ("oriserve-prime", "oriserve_prime") and ORISERVE_PRIME_DIR.exists():
+        actual_size = str(ORISERVE_PRIME_DIR)
+    elif model_size in ("indic-vistaar", "indic_vistaar", "indicwhisper") and INDIC_VISTAAR_DIR.exists():
+        actual_size = str(INDIC_VISTAAR_DIR)
+    elif model_size in ("large-v3", "large_v3"):
+        actual_size = "large-v3"
+    else:
+        actual_size = "large-v3-turbo"
 
     if actual_size not in _WHISPER_MODELS:
         try:
             from faster_whisper import WhisperModel
+            import ctranslate2
+            use_cuda = ctranslate2.get_cuda_device_count() > 0
+            if use_cuda:
+                try:
+                    _WHISPER_MODELS[actual_size] = WhisperModel(
+                        actual_size,
+                        device="cuda",
+                        compute_type="int8",
+                        cpu_threads=8,
+                        local_files_only=True
+                    )
+                    return _WHISPER_MODELS[actual_size]
+                except Exception:
+                    pass
             try:
                 _WHISPER_MODELS[actual_size] = WhisperModel(
                     actual_size,
@@ -245,17 +364,23 @@ def transcribe_video(
     model_size: str = "large-v3-turbo",
     language: str = "hinglish",
     model_tier: str = "large-v3-turbo",
-    script_mode: str = "roman"
+    script_mode: str = "roman",
+    trip_keywords: str = ""
 ) -> dict:
     """
-    Transcribes audio track exclusively with YouTube Studio Engine (Whisper Large-v3-Turbo).
-    - Filters out all Arabic/Urdu hallucinations
-    - Restricts to English & Hindi vocabulary
-    - Forced Acoustic Alignment snaps boundaries to voice bursts
-    - Fast disk cache enables instant subtitle reuse across Fast Preview and Master exports
+    Transcribes audio track using the selected engine:
+    - large-v3-turbo: YouTube v3 (Whisper Large-v3-Turbo)
+    - oriserve-prime: OriserveAI/Whisper-Hindi2Hinglish Prime (2B)
+    - indic-vistaar: AI4Bharat/vistaar (IndicWhisper)
+    - combined-hinglish: Oriserve Prime (2B) + AI4Bharat/vistaar fallback + Trip Context + Meaning-Fix Pass
     """
+    active_tier = (model_tier or model_size or "large-v3-turbo").strip()
     clean_stem = Path(video_path).stem.replace(".tmp_plate_blur_", "").replace(".tmp_raw_", "")
-    cache_path = UPLOADS_DIR / f".transcript_cache_{clean_stem}_{script_mode}.json"
+    tier_tag = active_tier.replace("/", "_")
+    if active_tier == "large-v3-turbo":
+        cache_path = UPLOADS_DIR / f".transcript_cache_{clean_stem}_{script_mode}.json"
+    else:
+        cache_path = UPLOADS_DIR / f".transcript_cache_{clean_stem}_{tier_tag}_{script_mode}.json"
     if cache_path.exists():
         try:
             with open(cache_path, "r", encoding="utf-8") as f_cache:
@@ -269,8 +394,8 @@ def transcribe_video(
         photo_res = {
             "is_offline": True,
             "selected_language": "hinglish",
-            "model_tier": "large-v3-turbo",
-            "effective_model": "large-v3-turbo",
+            "model_tier": active_tier,
+            "effective_model": active_tier,
             "accuracy_rating": "98%+ (YouTube Studio Engine)",
             "active_script": script_mode,
             "detected_lang": "en",
@@ -295,17 +420,15 @@ def transcribe_video(
         return photo_res
 
     wav_path = extract_audio(video_path)
-    model = get_whisper_model("large-v3-turbo")
+    primary_tier = "oriserve-prime" if active_tier == "combined-hinglish" else active_tier
+    model = get_whisper_model(primary_tier)
 
     words_list = []
     sentences_list = []
     detected_lang = "en"
     duration = 0.0
 
-    initial_prompt = (
-        "Namaste dosto, this is a clean Hindi and English travel vlog video. "
-        "Keywords: Ram Dalal bus, Manali, ISBT Kashmiri Gate Delhi, Saiyam, Himachal Pradesh, comfortable seat, kafi accha, Jai Gurudev, road trip, view, vlog."
-    )
+    initial_prompt = build_trip_context_prompt(trip_keywords)
 
     audio_norm = np.array([], dtype=np.float32)
     sr = 16000
@@ -323,8 +446,13 @@ def transcribe_video(
                 "vad_filter": True,
                 "vad_parameters": dict(min_silence_duration_ms=400),
                 "initial_prompt": initial_prompt,
+                "condition_on_previous_text": False,
                 "task": "transcribe"
             }
+            if primary_tier == "oriserve-prime":
+                transcribe_kwargs["language"] = "en"
+            elif primary_tier == "indic-vistaar":
+                transcribe_kwargs["language"] = "hi"
 
             segments, info = model.transcribe(audio_norm, **transcribe_kwargs)
             detected_lang = info.language if info.language in ("en", "hi") else "en"
@@ -343,7 +471,7 @@ def transcribe_video(
                         continue
 
                     clean_lower = raw_word.lower().strip(".,!?;:\"'")
-                    if not clean_lower:
+                    if not clean_lower or clean_lower == "nan":
                         continue
 
                     is_filler = clean_lower in COMMON_FILLER_WORDS
@@ -385,11 +513,57 @@ def transcribe_video(
                         "words": sentence_words
                     })
         except Exception as e:
-            print(f"YouTube Whisper transcription error: {e}")
+            print(f"Whisper transcription error ({active_tier}): {e}")
 
-    # 1. Apply custom phonetic travel glossary
+    # Combined mode: if Oriserve Prime returned very few words on long speech or low avg prob, supplement with IndicWhisper
+    if active_tier == "combined-hinglish" and len(audio_norm) > 0 and INDIC_VISTAAR_DIR.exists():
+        avg_prob = (sum(w.get("probability", 0.0) for w in words_list) / len(words_list)) if words_list else 0.0
+        if len(words_list) < 3 or avg_prob < 0.45:
+            try:
+                m_ind = get_whisper_model("indic-vistaar")
+                segs_i, _ = m_ind.transcribe(
+                    audio_norm,
+                    beam_size=1,
+                    word_timestamps=True,
+                    vad_filter=True,
+                    vad_parameters=dict(min_silence_duration_ms=400),
+                    language="hi",
+                    condition_on_previous_text=False,
+                    task="transcribe",
+                )
+                ind_words = []
+                wid = 0
+                for seg in segs_i:
+                    for w in (getattr(seg, "words", None) or []):
+                        rw = w.word.strip()
+                        if not rw or ARABIC_URDU_CHAR_REGEX.search(rw):
+                            continue
+                        w_dev = rw if is_devanagari(rw) else hinglish_to_devanagari_word(rw)
+                        w_rom = devanagari_to_hinglish_word(rw) if is_devanagari(rw) else rw
+                        act = w_dev if script_mode == "devanagari" else w_rom
+                        ind_words.append({
+                            "id": wid,
+                            "word": act,
+                            "word_roman": w_rom,
+                            "word_devanagari": w_dev,
+                            "start": round(w.start, 3),
+                            "end": round(w.end, 3),
+                            "probability": round(w.probability, 2),
+                            "is_filler": act.lower().strip(".,!?;:\"'") in COMMON_FILLER_WORDS,
+                            "deleted": False,
+                        })
+                        wid += 1
+                if len(ind_words) > len(words_list):
+                    words_list = ind_words
+            except Exception as e:
+                print(f"IndicWhisper fallback skipped: {e}")
+
+    # 1. Apply Meaning-Fix + custom phonetic travel glossary
     if words_list:
-        words_list = apply_phonetic_glossary(words_list)
+        if active_tier == "combined-hinglish":
+            words_list = apply_hinglish_meaning_fix(words_list, trip_keywords=trip_keywords)
+        else:
+            words_list = apply_phonetic_glossary(words_list)
 
     # 2. Run Forced Acoustic Alignment to eliminate word drift
     if words_list and len(audio_norm) > 0:
@@ -400,12 +574,19 @@ def transcribe_video(
         meta = probe_media(video_path)
         duration = meta.get("duration", 10.0)
 
+    tier_ratings = {
+        "large-v3-turbo": "YouTube v3 (Whisper Large-v3-Turbo)",
+        "oriserve-prime": "OriserveAI/Whisper-Hindi2Hinglish Prime (2B)",
+        "indic-vistaar": "AI4Bharat/vistaar (IndicWhisper)",
+        "combined-hinglish": "Combined (Oriserve Prime + IndicWhisper + Trip Context + Meaning-Fix)",
+    }
+
     result = {
         "is_offline": True,
         "selected_language": "hinglish",
-        "model_tier": "large-v3-turbo",
-        "effective_model": "large-v3-turbo",
-        "accuracy_rating": "98%+ (YouTube Studio Engine)",
+        "model_tier": active_tier,
+        "effective_model": active_tier,
+        "accuracy_rating": tier_ratings.get(active_tier, active_tier),
         "active_script": script_mode,
         "detected_lang": detected_lang,
         "language": detected_lang,

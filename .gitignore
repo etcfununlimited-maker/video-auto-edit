@@ -9,6 +9,7 @@ uploads/
 final_export/
 exports/
 temp/
+backend/models/
 *.mov
 *.MOV
 *.mp4

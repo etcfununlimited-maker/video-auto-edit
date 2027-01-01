@@ -133,6 +133,14 @@ function switchStudioTab(tabId) {
         if (typeof loadYoutubePublishPackOnStartup === "function") {
             loadYoutubePublishPackOnStartup(false);
         }
+    } else if (tabId === "captions") {
+        const btnCap = document.getElementById("tab-btn-captions");
+        const wsCap = document.getElementById("workspace-captions");
+        if (btnCap) btnCap.classList.add("active");
+        if (wsCap) wsCap.classList.add("active");
+        if (typeof initCaptionStylesStudio === "function") {
+            initCaptionStylesStudio();
+        }
     } else if (tabId === "v4") {
         const btnV4 = document.getElementById("tab-btn-v4");
         const wsV4 = document.getElementById("workspace-v4");

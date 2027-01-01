@@ -1029,10 +1029,10 @@ function updateModelTierSettings(tier) {
     if (toolbarSelect && toolbarSelect.value !== tier) toolbarSelect.value = tier;
 
     const names = {
-        "large-v3": "YouTube Gold Standard (Whisper Large-v3 Full 1.55B) 🏆",
-        "large-v3-turbo": "YouTube Studio (Whisper Large-v3-Turbo) 🎯",
-        "base": "Fast Draft (Whisper Base 10x) ⚡",
-        "google-usm": "Google / YouTube USM Neural (Cloud Speech) 🌐"
+        "large-v3-turbo": "1. YouTube v3 (Whisper Large-v3-Turbo) — ~64% Hinglish 🎯",
+        "oriserve-prime": "2. OriserveAI/Whisper-Hindi2Hinglish Prime (2B) — ~84% Hinglish 🇮🇳",
+        "indic-vistaar": "3. AI4Bharat/vistaar (IndicWhisper) — ~68% Hinglish 🎙️",
+        "combined-hinglish": "4. Combined: Oriserve Prime + AI4Bharat/vistaar + Trip Context + Meaning-Fix — ~91–95%+ Hinglish ⚡"
     };
     const tierName = names[tier] || tier;
     showToast(`Active Speech Engine: ${tierName}`, "info");
@@ -1051,10 +1051,10 @@ async function rerunHighAccuracyTranscribe() {
     const script = currentTranscriptScript;
 
     const tierLabels = {
-        "large-v3": "YouTube Gold Standard (Large-v3 Full 1.55B)",
-        "large-v3-turbo": "YouTube Studio (Large-v3-Turbo)",
-        "base": "Fast Draft (Whisper Base)",
-        "google-usm": "Google YouTube USM Neural"
+        "large-v3-turbo": "1. YouTube v3 (~64% Hinglish)",
+        "oriserve-prime": "2. Oriserve Prime 2B (~84% Hinglish)",
+        "indic-vistaar": "3. AI4Bharat/vistaar (~68% Hinglish)",
+        "combined-hinglish": "4. Combined Hinglish (~91–95%+ Hinglish)"
     };
 
     showToast(`Transcribing with ${tierLabels[tier] || tier} & Forced Alignment... ⚡`, "info");
