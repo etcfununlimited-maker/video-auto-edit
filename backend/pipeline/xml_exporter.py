@@ -192,7 +192,7 @@ def format_srt_time(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def get_sequence_aligned_words(clips: list[dict]) -> list[dict]:
+def get_sequence_aligned_words(clips: list[dict], model_tier: str = "large-v3-turbo") -> list[dict]:
     """
     Extracts and timeline-aligns spoken words for each clip in the sequence.
     Offsets each clip's word timestamps to its exact head position on the timeline.
@@ -200,6 +200,7 @@ def get_sequence_aligned_words(clips: list[dict]) -> list[dict]:
     import json
     aligned_words = []
     current_head = 0.0
+    tier_tag = (model_tier or "large-v3-turbo").strip().replace("/", "_")
     for idx, c in enumerate(clips):
         c_path = c.get("path", "")
         orig_path = c.get("original_path") or c_path
@@ -209,10 +210,16 @@ def get_sequence_aligned_words(clips: list[dict]) -> list[dict]:
         in_pt = float(c.get("in_point", 0.0))
         out_pt = in_pt + dur
 
-        cache_candidates = [
+        cache_candidates = []
+        if tier_tag != "large-v3-turbo":
+            cache_candidates.extend([
+                UPLOADS_DIR / f".transcript_cache_{stem}_{tier_tag}_roman.json",
+                UPLOADS_DIR / f".transcript_cache_{stem}_{tier_tag}.json",
+            ])
+        cache_candidates.extend([
             UPLOADS_DIR / f".transcript_cache_{stem}_roman.json",
             UPLOADS_DIR / f".transcript_cache_{stem}.json"
-        ]
+        ])
         clip_words = []
         for cand in cache_candidates:
             if cand.exists():
@@ -246,7 +253,7 @@ def get_sequence_aligned_words(clips: list[dict]) -> list[dict]:
     return aligned_words
 
 
-def export_project_srt(words: list[dict] = None, output_srt_path: str = None, clips: list[dict] = None) -> str:
+def export_project_srt(words: list[dict] = None, output_srt_path: str = None, clips: list[dict] = None, model_tier: str = "large-v3-turbo") -> str:
     """
     Exports synchronized speech transcript words into a standard .srt subtitle file.
     Groups words into punchy, high-retention 3-4 word chunks respecting clip boundaries.
@@ -255,7 +262,7 @@ def export_project_srt(words: list[dict] = None, output_srt_path: str = None, cl
         output_srt_path = str(FINAL_EXPORT_DIR / "CAPTIONS.srt")
 
     if not words and clips:
-        words = get_sequence_aligned_words(clips)
+        words = get_sequence_aligned_words(clips, model_tier=model_tier)
 
     if not words:
         cache_files = sorted(
@@ -618,7 +625,9 @@ def render_hormuzi_overlay_mov(
     height: int = 1080,
     fps: int = 30,
     output_path: str = None,
-    caption_styles_active: list[str] = None
+    caption_styles_active: list[str] = None,
+    model_tier: str = "large-v3-turbo",
+    force_rerender: bool = False
 ) -> str:
     """
     Renders an animated transparent QuickTime MOV (QuickTime Animation with 32-bit alpha)
@@ -631,7 +640,7 @@ def render_hormuzi_overlay_mov(
         output_path = str(FINAL_EXPORT_DIR / "PREMIERE_HORMUZI_CAPTIONS.mov")
 
     out_p_obj = Path(output_path)
-    if out_p_obj.exists() and out_p_obj.stat().st_size > 100_000_000:
+    if not force_rerender and not caption_styles_active and out_p_obj.exists() and out_p_obj.stat().st_size > 100_000_000:
         meta_exist = probe_media(str(output_path))
         exist_dur = float(meta_exist.get("duration", 0.0))
         total_sec_check = sum(float(c.get("duration", 4.0)) for c in clips)
@@ -645,7 +654,7 @@ def render_hormuzi_overlay_mov(
     import math
     from concurrent.futures import ThreadPoolExecutor
 
-    words = get_sequence_aligned_words(clips)
+    words = get_sequence_aligned_words(clips, model_tier=model_tier)
     if not words:
         cache_files = sorted(
             list(UPLOADS_DIR.glob(".transcript_cache_*_roman.json")) + list(UPLOADS_DIR.glob(".transcript_cache_*.json")),
@@ -1130,7 +1139,8 @@ def export_premiere_fcp_xml(
     lower_thirds: list[dict] = None,
     include_social_cta: bool = True,
     progress_callback = None,
-    caption_styles_active: list[str] = None
+    caption_styles_active: list[str] = None,
+    model_tier: str = "large-v3-turbo"
 ) -> str:
     """
     Generates a full, 100% broadcast-compliant Apple Final Cut Pro XML (xmeml version 4/5)
@@ -1612,7 +1622,7 @@ def export_premiere_fcp_xml(
     ET.SubElement(track_v3, "enabled").text = "TRUE"
     ET.SubElement(track_v3, "locked").text = "FALSE"
 
-    hormuzi_mov_path = render_hormuzi_overlay_mov(v1_clips, width=width, height=height, fps=fps, caption_styles_active=caption_styles_active) if render_caption_mov else ""
+    hormuzi_mov_path = render_hormuzi_overlay_mov(v1_clips, width=width, height=height, fps=fps, caption_styles_active=caption_styles_active, model_tier=model_tier) if render_caption_mov else ""
     if hormuzi_mov_path and Path(hormuzi_mov_path).exists():
         meta_mov = probe_media(hormuzi_mov_path)
         mov_actual_dur = float(meta_mov.get("duration", 0.0))
@@ -2187,7 +2197,7 @@ def export_premiere_fcp_xml(
     # Automatically generate sequence-aligned CAPTIONS.srt alongside XML
     try:
         srt_sidecar = Path(output_xml_path).parent / "CAPTIONS.srt"
-        export_project_srt(clips=v1_clips, output_srt_path=str(srt_sidecar))
+        export_project_srt(clips=v1_clips, output_srt_path=str(srt_sidecar), model_tier=model_tier)
     except Exception as srt_err:
         print(f"[export_premiere_fcp_xml] Warning: SRT export failed: {srt_err}")
 
